@@ -1,0 +1,44 @@
+{
+  "brand": {
+    "name": "prfcard",
+    "tagline": "Profile Card Epic Seven làm sẵn, giao trực tiếp qua In-Game Gift"
+  },
+  "nav": {
+    "storefront": "Cửa hàng",
+    "sellerPortal": "Quản trị Seller",
+    "languageLabel": "Ngôn ngữ",
+    "english": "EN",
+    "vietnamese": "VI"
+  },
+  "home": {
+    "badge": "Cửa hàng Profile Card Epic Seven",
+    "heroTitle": "Profile Card Epic Seven làm sẵn, giao trực tiếp trong game",
+    "heroSubtitle": "Xem mẫu thiết kế có sẵn cùng tồn kho trực tiếp trên 6 server Asia, Global, Japan, Europe, Korea và Foundry. Đặt mua nhanh không cần nhắn tin dài dòng.",
+    "serversTitle": "Các Game Server hỗ trợ",
+    "catalogNoticeTitle": "Danh mục sản phẩm sắp mở",
+    "catalogNoticeBody": "Nền tảng Walking Skeleton đã sẵn sàng. Danh mục Profile Card, tồn kho theo server và giỏ hàng sẽ được triển khai ở các lát cắt tiếp theo.",
+    "discordCardTitle": "Đặt làm riêng & Thanh toán quốc tế",
+    "discordCardBody": "Muốn đặt thiết kế Profile Card riêng hoặc thanh toán ngoài VietQR (PayPal, Wise...)? Liên hệ trực tiếp với Seller qua Discord.",
+    "discordCta": "Liên hệ Seller qua Discord"
+  },
+  "seller": {
+    "loginTitle": "Đăng nhập Seller",
+    "loginSubtitle": "Chỉ dành cho tài khoản Seller đã được khởi tạo. Đăng ký công khai đã bị tắt.",
+    "emailLabel": "Email Seller",
+    "passwordLabel": "Mật khẩu",
+    "signInButton": "Đăng nhập",
+    "signingIn": "Đang đăng nhập...",
+    "invalidCredentials": "Thông tin đăng nhập không hợp lệ hoặc tài khoản không có quyền Seller.",
+    "unexpectedError": "Không thể đăng nhập lúc này. Vui lòng thử lại.",
+    "backToStorefront": "Quay lại cửa hàng",
+    "dashboardBadge": "Khu vực quản trị bảo vệ",
+    "dashboardTitle": "Quản trị Seller",
+    "dashboardSubtitle": "Đã đăng nhập bằng phiên Seller lưu trong cơ sở dữ liệu.",
+    "signedInAs": "Đang đăng nhập với",
+    "roleLabel": "Vai trò",
+    "signOutButton": "Đăng xuất",
+    "signingOut": "Đang đăng xuất...",
+    "nextSlicesTitle": "Các phân hệ sắp triển khai",
+    "nextSlicesBody": "Quản lý Profile Card, Tag, Holder Account, Card Instance, Manual Order và Báo cáo doanh thu sẽ được tích hợp vào khu vực này ở các ticket tiếp theo."
+  }
+}

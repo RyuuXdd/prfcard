@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: prfcard
+          POSTGRES_PASSWORD: prfcard
+          POSTGRES_DB: prfcard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://prfcard:prfcard@localhost:5432/prfcard_test?schema=public
+      TEST_DATABASE_URL: postgresql://prfcard:prfcard@localhost:5432/prfcard_test?schema=public
+      BETTER_AUTH_SECRET: ci-test-secret-must-be-at-least-32-characters-long
+      BETTER_AUTH_URL: http://localhost:3000
+      SELLER_BOOTSTRAP_EMAIL: seller@prfcard.test
+      SELLER_BOOTSTRAP_PASSWORD: CiSellerPassword123!
+      SELLER_BOOTSTRAP_NAME: prfcard CI Seller
+      NEXT_PUBLIC_DISCORD_CONTACT_URL: https://discord.com/users/prfcard-ci
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.19
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Apply database migrations
+        run: pnpm db:migrate:deploy
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit and PostgreSQL integration tests
+        run: pnpm test
+
+      - name: Build Next.js application
+        run: pnpm build

@@ -1,0 +1,44 @@
+{
+  "brand": {
+    "name": "prfcard",
+    "tagline": "Pre-made Epic Seven Profile Cards delivered via In-Game Gift"
+  },
+  "nav": {
+    "storefront": "Storefront",
+    "sellerPortal": "Seller Backoffice",
+    "languageLabel": "Language",
+    "english": "EN",
+    "vietnamese": "VI"
+  },
+  "home": {
+    "badge": "Epic Seven Digital Storefront",
+    "heroTitle": "Curated Epic Seven Profile Cards, gifted straight in-game",
+    "heroSubtitle": "Browse pre-made designs with live server availability across Asia, Global, Japan, Europe, Korea, and Foundry. Fast checkout without back-and-forth messaging.",
+    "serversTitle": "Supported Game Servers",
+    "catalogNoticeTitle": "Catalog launching next",
+    "catalogNoticeBody": "The walking skeleton is live. Profile Card browsing, server stock badges, and checkout arrive in the next vertical slices.",
+    "discordCardTitle": "Custom Commissions & International Orders",
+    "discordCardBody": "Looking for a custom-designed Profile Card or paying outside VietQR (PayPal, Wise, and more)? Message the Seller directly on Discord.",
+    "discordCta": "Contact Seller on Discord"
+  },
+  "seller": {
+    "loginTitle": "Seller Sign In",
+    "loginSubtitle": "Restricted to the provisioned prfcard Seller account. Public registration is disabled.",
+    "emailLabel": "Seller Email",
+    "passwordLabel": "Password",
+    "signInButton": "Sign In",
+    "signingIn": "Signing in...",
+    "invalidCredentials": "Invalid Seller credentials or unauthorized account.",
+    "unexpectedError": "Unable to sign in right now. Please try again.",
+    "backToStorefront": "Back to storefront",
+    "dashboardBadge": "Protected Seller Workspace",
+    "dashboardTitle": "Seller Backoffice",
+    "dashboardSubtitle": "Signed in with a database-backed Seller session.",
+    "signedInAs": "Signed in as",
+    "roleLabel": "Role",
+    "signOutButton": "Sign Out",
+    "signingOut": "Signing out...",
+    "nextSlicesTitle": "Upcoming Backoffice Modules",
+    "nextSlicesBody": "Profile Card catalog, Tag manager, Holder Accounts, Card Instances, Manual Orders, and Revenue Reporting will plug into this protected workspace in subsequent slices."
+  }
+}
