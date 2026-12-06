@@ -79,6 +79,7 @@ export function CatalogBrowser({
             />
             <Input
               type="search"
+              maxLength={100}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t("searchPlaceholder")}
@@ -93,48 +94,54 @@ export function CatalogBrowser({
         </form>
       </div>
 
-      {tags.length > 0 ? (
+      {tags.length > 0 || hasFilters ? (
         <div
           className="flex flex-wrap items-center gap-2"
           role="group"
           aria-label={t("tagsLabel")}
         >
-          <button
-            type="button"
-            onClick={() => navigateWithFilters(query, "")}
-            aria-pressed={initialTagSlug === ""}
-            data-testid="tag-filter-all"
-            className={cn(
-              "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              initialTagSlug === ""
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t("allTags")}
-          </button>
-
-          {tags.map((tag) => {
-            const active = initialTagSlug === tag.slug;
-            return (
+          {tags.length > 0 ? (
+            <>
               <button
-                key={tag.id}
                 type="button"
-                onClick={() => navigateWithFilters(query, active ? "" : tag.slug)}
-                aria-pressed={active}
-                data-testid={`tag-filter-${tag.slug}`}
+                onClick={() => navigateWithFilters(query, "")}
+                aria-pressed={initialTagSlug === ""}
+                data-testid="tag-filter-all"
                 className={cn(
                   "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
+                  initialTagSlug === ""
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
                 )}
               >
-                <TagIcon className="h-3 w-3" aria-hidden="true" />
-                <span>{tag.name}</span>
+                {t("allTags")}
               </button>
-            );
-          })}
+
+              {tags.map((tag) => {
+                const active = initialTagSlug === tag.slug;
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() =>
+                      navigateWithFilters(query, active ? "" : tag.slug)
+                    }
+                    aria-pressed={active}
+                    data-testid={`tag-filter-${tag.slug}`}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <TagIcon className="h-3 w-3" aria-hidden="true" />
+                    <span>{tag.name}</span>
+                  </button>
+                );
+              })}
+            </>
+          ) : null}
 
           {hasFilters ? (
             <button
@@ -143,6 +150,7 @@ export function CatalogBrowser({
                 setQuery("");
                 navigateWithFilters("", "");
               }}
+              data-testid="catalog-clear-filters"
               className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />

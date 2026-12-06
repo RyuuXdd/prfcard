@@ -31,28 +31,41 @@ export interface WatermarkServiceOptions {
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 const ALLOWED_FORMATS = new Set(["png", "jpeg", "webp"]);
 
-function buildDiagonalTileSvg(label: string): Buffer {
+function buildTiledWatermarkOverlaySvg(
+  label: string,
+  width: number,
+  height: number,
+): Buffer {
   const escaped = label
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 
+  const tileWidth = Math.max(80, Math.min(220, Math.round(width * 0.45)));
+  const tileHeight = Math.max(56, Math.min(140, Math.round(height * 0.45)));
+  const fontSize = Math.max(12, Math.min(24, Math.round(tileWidth * 0.12)));
+
   const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="220" height="140" viewBox="0 0 220 140">
-      <g transform="rotate(-30 110 70)">
-        <text
-          x="110"
-          y="76"
-          text-anchor="middle"
-          font-family="Arial, Helvetica, sans-serif"
-          font-size="24"
-          font-weight="700"
-          letter-spacing="4"
-          fill="rgba(255,255,255,0.28)"
-          stroke="rgba(15,15,35,0.28)"
-          stroke-width="1"
-        >${escaped}</text>
-      </g>
+    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <defs>
+        <pattern id="prfcard-wm" width="${tileWidth}" height="${tileHeight}" patternUnits="userSpaceOnUse">
+          <g transform="rotate(-30 ${tileWidth / 2} ${tileHeight / 2})">
+            <text
+              x="${tileWidth / 2}"
+              y="${tileHeight / 2 + Math.round(fontSize * 0.35)}"
+              text-anchor="middle"
+              font-family="Arial, Helvetica, sans-serif"
+              font-size="${fontSize}"
+              font-weight="700"
+              letter-spacing="3"
+              fill="rgba(255,255,255,0.28)"
+              stroke="rgba(15,15,35,0.28)"
+              stroke-width="1"
+            >${escaped}</text>
+          </g>
+        </pattern>
+      </defs>
+      <rect width="${width}" height="${height}" fill="url(#prfcard-wm)" />
     </svg>
   `;
 
@@ -62,12 +75,10 @@ function buildDiagonalTileSvg(label: string): Buffer {
 export class WatermarkService {
   private readonly watermarkText: string;
   private readonly maxBytes: number;
-  private readonly tileSvg: Buffer;
 
   constructor(options: WatermarkServiceOptions = {}) {
     this.watermarkText = options.watermarkText ?? "prfcard";
     this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
-    this.tileSvg = buildDiagonalTileSvg(this.watermarkText);
   }
 
   async applyDiagonalWatermark(input: Buffer): Promise<WatermarkedImage> {
@@ -104,26 +115,34 @@ export class WatermarkService {
       );
     }
 
-    const buffer = await sharp(input)
-      .rotate()
+    const rotatedBuffer = await sharp(input).rotate().toBuffer();
+    const rotatedMeta = await sharp(rotatedBuffer).metadata();
+    const width = rotatedMeta.width ?? metadata.width;
+    const height = rotatedMeta.height ?? metadata.height;
+
+    const overlaySvg = buildTiledWatermarkOverlaySvg(
+      this.watermarkText,
+      width,
+      height,
+    );
+
+    const buffer = await sharp(rotatedBuffer)
       .composite([
         {
-          input: this.tileSvg,
-          tile: true,
-          gravity: "northwest",
+          input: overlaySvg,
+          top: 0,
+          left: 0,
         },
       ])
       .webp({ quality: 86 })
       .toBuffer();
 
-    const outputMeta = await sharp(buffer).metadata();
-
     return {
       buffer,
       contentType: "image/webp",
       extension: "webp",
-      width: outputMeta.width ?? metadata.width,
-      height: outputMeta.height ?? metadata.height,
+      width,
+      height,
     };
   }
 }

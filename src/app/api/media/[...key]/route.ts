@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getLocalStorage } from "@/infrastructure/storage/local-storage";
+import { getObjectStorage } from "@/infrastructure/storage/local-storage";
 
 export async function GET(
   _request: Request,
@@ -16,7 +16,7 @@ export async function GET(
   }
 
   const storageKey = segments.join("/");
-  const stored = await getLocalStorage().get(storageKey);
+  const stored = await getObjectStorage().get(storageKey);
   if (!stored) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

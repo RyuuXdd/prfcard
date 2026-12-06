@@ -1,5 +1,5 @@
 import { getPrismaClient } from "@/infrastructure/db/prisma";
-import { getLocalStorage } from "@/infrastructure/storage/local-storage";
+import { getObjectStorage } from "@/infrastructure/storage/local-storage";
 import { systemClock } from "@/shared/clock/clock";
 import { CatalogService } from "./catalog.service";
 import { WatermarkService } from "./watermark.service";
@@ -11,7 +11,7 @@ const defaultWatermarkService = new WatermarkService({
 export function createCatalogService(): CatalogService {
   return new CatalogService(
     getPrismaClient(),
-    getLocalStorage(),
+    getObjectStorage(),
     defaultWatermarkService,
     systemClock,
   );

@@ -3,7 +3,7 @@ import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import {
   parseProfileCardFormData,
   toHttpErrorResponse,
-} from "@/modules/catalog/catalog-http";
+} from "@/infrastructure/http/catalog-http";
 import { createSellerAuthService } from "@/modules/identity/auth";
 
 export async function PATCH(

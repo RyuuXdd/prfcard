@@ -37,6 +37,14 @@ export interface SellerCatalogManagerProps {
   initialTags: TagRecord[];
 }
 
+async function readResponseError(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  return body.error ?? fallback;
+}
+
 export function SellerCatalogManager({
   initialCards,
   initialTags,
@@ -156,10 +164,7 @@ export function SellerCatalogManager({
       });
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setError(body.error ?? "Failed to save Profile Card.");
+        setError(await readResponseError(response, t("errors.saveCard")));
         return;
       }
 
@@ -177,10 +182,7 @@ export function SellerCatalogManager({
       credentials: "include",
     });
     if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      setError(body.error ?? "Failed to archive Profile Card.");
+      setError(await readResponseError(response, t("errors.archiveCard")));
       return;
     }
     if (editingCardId === cardId) {
@@ -200,10 +202,7 @@ export function SellerCatalogManager({
     });
 
     if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      setError(body.error ?? "Failed to create Tag.");
+      setError(await readResponseError(response, t("errors.createTag")));
       return;
     }
 
@@ -221,10 +220,7 @@ export function SellerCatalogManager({
     });
 
     if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      setError(body.error ?? "Failed to update Tag.");
+      setError(await readResponseError(response, t("errors.updateTag")));
       return;
     }
 
@@ -241,10 +237,7 @@ export function SellerCatalogManager({
     });
 
     if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      setError(body.error ?? "Failed to delete Tag.");
+      setError(await readResponseError(response, t("errors.deleteTag")));
       return;
     }
 
@@ -256,7 +249,7 @@ export function SellerCatalogManager({
     <div className="space-y-6">
       <div
         role="tablist"
-        aria-label="Seller Backoffice Sections"
+        aria-label={t("tabs.ariaLabel")}
         className="inline-flex rounded-xl border border-border/70 bg-card/70 p-1"
       >
         {(["cards", "tags"] as const).map((tab) => (
@@ -325,6 +318,7 @@ export function SellerCatalogManager({
                 {tags.map((tag) => (
                   <li
                     key={tag.id}
+                    data-testid={`tag-row-${tag.slug}`}
                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                   >
                     {editingTagId === tag.id ? (

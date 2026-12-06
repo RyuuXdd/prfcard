@@ -81,7 +81,7 @@ export class LocalDiskStorageAdapter implements ObjectStoragePort {
 
 let sharedStorage: LocalDiskStorageAdapter | null = null;
 
-export function getLocalStorage(): LocalDiskStorageAdapter {
+export function getObjectStorage(): ObjectStoragePort {
   if (!sharedStorage) {
     sharedStorage = new LocalDiskStorageAdapter();
   }

@@ -80,8 +80,16 @@
     "signOutButton": "Đăng xuất",
     "signingOut": "Đang đăng xuất...",
     "tabs": {
+      "ariaLabel": "Các khu vực quản trị Seller",
       "cards": "Profile Cards",
       "tags": "Tags"
+    },
+    "errors": {
+      "saveCard": "Không thể lưu Profile Card.",
+      "archiveCard": "Không thể lưu trữ Profile Card.",
+      "createTag": "Không thể tạo Tag.",
+      "updateTag": "Không thể cập nhật Tag.",
+      "deleteTag": "Không thể xóa Tag."
     },
     "tags": {
       "title": "Quản lý Tag",

@@ -12,6 +12,20 @@ export function slugify(raw: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+export const entityIdSchema = z
+  .string()
+  .trim()
+  .min(1, "Identifier is required")
+  .max(64, "Identifier is too long")
+  .regex(/^[a-zA-Z0-9_-]+$/, "Invalid identifier format");
+
+export const cardSlugSchema = z
+  .string()
+  .trim()
+  .min(1, "Profile Card slug is required")
+  .max(140, "Profile Card slug is too long")
+  .regex(/^[a-z0-9-]+$/, "Invalid Profile Card slug format");
+
 export const tagNameSchema = z
   .string()
   .trim()
@@ -28,6 +42,18 @@ export const createTagSchema = z.object({
 export const updateTagSchema = z.object({
   name: tagNameSchema,
 });
+
+export const usdPriceStringSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^\d+(\.\d{1,2})?$/,
+    "International USD price must be a positive number with up to 2 decimals.",
+  )
+  .transform((raw) => Math.round(Number.parseFloat(raw) * 100))
+  .refine((cents) => Number.isSafeInteger(cents) && cents > 0, {
+    message: "International USD price must be greater than 0.",
+  });
 
 const trimmedTagNameArray = z
   .array(tagNameSchema)
@@ -57,7 +83,7 @@ export const createProfileCardSchema = z.object({
     .int("VietQR VND price must be a whole number")
     .positive("VietQR VND price must be greater than 0")
     .max(500_000_000),
-  tagIds: z.array(z.string().trim().min(1)).max(20).optional().default([]),
+  tagIds: z.array(entityIdSchema).max(20).optional().default([]),
   newTagNames: trimmedTagNameArray,
 });
 
@@ -85,15 +111,7 @@ export type UpdateProfileCardInput = z.input<typeof updateProfileCardSchema>;
 export type CatalogQueryInput = z.input<typeof catalogQuerySchema>;
 
 export function parseUsdToCents(raw: string): number {
-  const normalized = raw.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
-    throw new Error("International USD price must be a positive number with up to 2 decimals.");
-  }
-  const cents = Math.round(Number.parseFloat(normalized) * 100);
-  if (!Number.isSafeInteger(cents) || cents <= 0) {
-    throw new Error("International USD price must be greater than 0.");
-  }
-  return cents;
+  return usdPriceStringSchema.parse(raw);
 }
 
 export function formatUsdCents(cents: number): string {

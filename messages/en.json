@@ -80,8 +80,16 @@
     "signOutButton": "Sign Out",
     "signingOut": "Signing out...",
     "tabs": {
+      "ariaLabel": "Seller Backoffice sections",
       "cards": "Profile Cards",
       "tags": "Tags"
+    },
+    "errors": {
+      "saveCard": "Failed to save Profile Card.",
+      "archiveCard": "Failed to archive Profile Card.",
+      "createTag": "Failed to create Tag.",
+      "updateTag": "Failed to update Tag.",
+      "deleteTag": "Failed to delete Tag."
     },
     "tags": {
       "title": "Tag Manager",

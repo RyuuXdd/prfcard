@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import {
-  parseUsdToCents,
+  usdPriceStringSchema,
   type CreateProfileCardInput,
-} from "./catalog.schemas";
-import { CatalogError } from "./catalog.service";
-import { WatermarkError } from "./watermark.service";
+} from "@/modules/catalog/catalog.schemas";
+import { CatalogError } from "@/modules/catalog/catalog.service";
+import { WatermarkError } from "@/modules/catalog/watermark.service";
+import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 
 export function toHttpErrorResponse(error: unknown): NextResponse {
   if (error instanceof SellerAuthorizationError) {
@@ -49,13 +49,6 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
     );
   }
 
-  if (error instanceof Error) {
-    return NextResponse.json(
-      { code: "BAD_REQUEST", error: error.message },
-      { status: 400 },
-    );
-  }
-
   return NextResponse.json(
     { code: "INTERNAL_ERROR", error: "Unexpected error occurred." },
     { status: 500 },
@@ -87,7 +80,7 @@ export async function parseProfileCardFormData(
   const priceUsdCentsRaw = formData.get("priceUsdCents");
   const priceUsdCents =
     typeof priceUsdRaw === "string" && priceUsdRaw.trim().length > 0
-      ? parseUsdToCents(priceUsdRaw)
+      ? usdPriceStringSchema.parse(priceUsdRaw)
       : Number(priceUsdCentsRaw);
 
   const priceVnd = Number(String(formData.get("priceVnd") ?? "").trim());

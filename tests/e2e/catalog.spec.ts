@@ -15,7 +15,7 @@ async function makeSamplePngBuffer(): Promise<Buffer> {
 }
 
 test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
-  test("Seller uploads Profile Card with inline Tags, Buyer browses dual prices in EN/VI, filters by Tag, and Seller archives it", async ({
+  test("Seller manages Tags & Profile Cards (create, edit, archive) and Buyer searches, filters, and views dual prices in EN/VI", async ({
     page,
   }) => {
     const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
@@ -24,9 +24,13 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     expect(password).toBeTruthy();
 
     const suffix = Date.now().toString().slice(-6);
+    const globalTagInitial = `GlobalTag${suffix}`;
+    const globalTagRenamed = `RenamedTag${suffix}`;
     const cardTitle = `Luna Cyber ${suffix}`;
+    const updatedCardTitle = `Luna Cyber DX ${suffix}`;
     const inlineTag = `Dragon${suffix}`;
     const cardSlug = `luna-cyber-${suffix}`;
+    const updatedCardSlug = `luna-cyber-dx-${suffix}`;
     const tagSlug = `dragon${suffix}`;
 
     // 1. Seller signs in
@@ -36,7 +40,32 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/seller$/, { timeout: 15_000 });
 
-    // 2. Seller uploads Profile Card with PNG preview + inline Tag
+    // 2. Global Tag CRUD (create -> rename -> delete)
+    await page.getByTestId("seller-tab-tags").click();
+    await page.getByTestId("new-tag-input").fill(globalTagInitial);
+    await page.getByTestId("add-tag-btn").click();
+    await expect(
+      page.getByText(globalTagInitial, { exact: true }),
+    ).toBeVisible();
+
+    const globalTagSlug = `globaltag${suffix}`;
+    const renamedTagSlug = `renamedtag${suffix}`;
+    const tagRow = page.getByTestId(`tag-row-${globalTagSlug}`);
+    await tagRow.getByRole("button", { name: /Edit/i }).click();
+    await tagRow.getByRole("textbox").fill(globalTagRenamed);
+    await tagRow.getByRole("button", { name: /Save/i }).click();
+    await expect(
+      page.getByText(globalTagRenamed, { exact: true }),
+    ).toBeVisible();
+
+    const renamedRow = page.getByTestId(`tag-row-${renamedTagSlug}`);
+    await renamedRow.getByRole("button", { name: /Delete/i }).click();
+    await expect(
+      page.getByText(globalTagRenamed, { exact: true }),
+    ).toHaveCount(0);
+
+    // 3. Seller uploads Profile Card with PNG preview + inline Tag
+    await page.getByTestId("seller-tab-cards").click();
     const rawPng = await makeSamplePngBuffer();
     await page.getByTestId("card-title-input").fill(cardTitle);
     await page.getByTestId("card-price-usd-input").fill("18");
@@ -56,30 +85,58 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
       timeout: 15_000,
     });
 
-    // 3. Buyer browses storefront (EN default) and verifies watermarked image + dual prices without ≈
+    // 4. Seller edits Profile Card title and prices
+    await page
+      .getByTestId(`seller-card-${cardSlug}`)
+      .getByRole("button", { name: /Edit/i })
+      .click();
+    await page.getByTestId("card-title-input").fill(updatedCardTitle);
+    await page.getByTestId("card-price-usd-input").fill("20");
+    await page.getByTestId("card-price-vnd-input").fill("350000");
+    await page.getByTestId("card-submit-btn").click();
+
+    await expect(
+      page.getByTestId(`seller-card-${updatedCardSlug}`),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // 5. Buyer browses storefront (EN default), verifies updated dual prices without ≈
     await page.goto("/");
-    const gridCard = page.getByTestId(`catalog-card-${cardSlug}`);
+    const gridCard = page.getByTestId(`catalog-card-${updatedCardSlug}`);
     await expect(gridCard).toBeVisible();
-    await expect(gridCard.getByTestId("price-usd")).toHaveText("$18");
-    await expect(gridCard.getByTestId("price-vnd")).toHaveText("320,000 VND");
+    await expect(gridCard.getByTestId("price-usd")).toHaveText("$20");
+    await expect(gridCard.getByTestId("price-vnd")).toHaveText("350,000 VND");
     expect(await gridCard.textContent()).not.toContain("≈");
+
+    // Search by keyword
+    await page.getByTestId("catalog-search-input").fill(updatedCardTitle);
+    await page.getByTestId("catalog-search-btn").click();
+    await expect(page).toHaveURL(/q=/);
+    await expect(
+      page.getByTestId(`catalog-card-${updatedCardSlug}`),
+    ).toBeVisible();
 
     // Switch to VI and verify identical dual prices
     await page.getByTestId("locale-switch-vi").click();
     await expect(page).toHaveURL(/\/vi/);
-    const viCard = page.getByTestId(`catalog-card-${cardSlug}`);
-    await expect(viCard.getByTestId("price-usd")).toHaveText("$18");
-    await expect(viCard.getByTestId("price-vnd")).toHaveText("320,000 VND");
+    const viCard = page.getByTestId(`catalog-card-${updatedCardSlug}`);
+    await expect(viCard.getByTestId("price-usd")).toHaveText("$20");
+    await expect(viCard.getByTestId("price-vnd")).toHaveText("350,000 VND");
     expect(await viCard.textContent()).not.toContain("≈");
 
     // Filter by inline Tag
     await page.getByTestId(`tag-filter-${tagSlug}`).click();
     await expect(page).toHaveURL(new RegExp(`tag=${tagSlug}`));
-    await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toBeVisible();
+    await expect(
+      page.getByTestId(`catalog-card-${updatedCardSlug}`),
+    ).toBeVisible();
 
-    // Open detail page and verify served watermarked image is WebP & differs from original PNG
-    await page.getByTestId(`catalog-card-${cardSlug}`).click();
-    await expect(page).toHaveURL(new RegExp(`/cards/${cardSlug}$`));
+    // Open detail page and verify dual prices + served watermarked WebP image
+    await page.getByTestId(`catalog-card-${updatedCardSlug}`).click();
+    await expect(page).toHaveURL(new RegExp(`/cards/${updatedCardSlug}$`));
+    await expect(page.getByTestId("price-usd")).toHaveText("$20");
+    await expect(page.getByTestId("price-vnd")).toHaveText("350,000 VND");
+    expect(await page.locator("main").textContent()).not.toContain("≈");
+
     const imgSrc = await page
       .getByTestId("detail-preview-image")
       .getAttribute("src");
@@ -91,18 +148,20 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     const servedBytes = Buffer.from(await mediaRes.body());
     expect(servedBytes.equals(rawPng)).toBe(false);
 
-    // 4. Seller soft-deletes (archives) the Profile Card
+    // 6. Seller soft-deletes (archives) the Profile Card
     await page.goto("/seller");
-    await page.getByTestId(`archive-card-${cardSlug}`).click();
+    await page.getByTestId(`archive-card-${updatedCardSlug}`).click();
     await expect(
-      page.getByTestId(`archive-card-${cardSlug}`),
+      page.getByTestId(`archive-card-${updatedCardSlug}`),
     ).toHaveCount(0);
 
-    // 5. Archived card disappears from public storefront and detail returns 404
+    // 7. Archived card disappears from public storefront and detail returns 404
     await page.goto("/");
-    await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toHaveCount(0);
+    await expect(
+      page.getByTestId(`catalog-card-${updatedCardSlug}`),
+    ).toHaveCount(0);
     const archivedDetailRes = await page.request.get(
-      `/api/catalog/cards/${cardSlug}`,
+      `/api/catalog/cards/${updatedCardSlug}`,
     );
     expect(archivedDetailRes.status()).toBe(404);
   });

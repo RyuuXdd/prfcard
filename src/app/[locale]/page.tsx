@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
+import { catalogQuerySchema } from "@/modules/catalog/catalog.schemas";
 import { GAME_SERVERS } from "@/shared/domain/game-server";
 import { getPublicDiscordContactUrl } from "@/shared/env/env";
 
@@ -27,9 +28,20 @@ export default async function StorefrontHomePage({
   const resolvedSearch = await searchParams;
   setRequestLocale(locale);
 
-  const q = typeof resolvedSearch.q === "string" ? resolvedSearch.q.trim() : "";
-  const tagSlug =
-    typeof resolvedSearch.tag === "string" ? resolvedSearch.tag.trim() : "";
+  const rawQ =
+    typeof resolvedSearch.q === "string"
+      ? resolvedSearch.q.trim().slice(0, 100)
+      : "";
+  const rawTag =
+    typeof resolvedSearch.tag === "string"
+      ? resolvedSearch.tag.trim().slice(0, 60)
+      : "";
+  const parsedQuery = catalogQuerySchema.safeParse({
+    q: rawQ,
+    tagSlug: rawTag,
+  });
+  const q = parsedQuery.success ? (parsedQuery.data.q ?? "") : "";
+  const tagSlug = parsedQuery.success ? (parsedQuery.data.tagSlug ?? "") : "";
 
   const catalog = createCatalogService();
   const [cards, tags] = await Promise.all([

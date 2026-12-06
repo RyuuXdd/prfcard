@@ -49,6 +49,15 @@ describe("WatermarkService", () => {
     }
   });
 
+  it("watermarks small images (<220x140) cleanly without composite errors", async () => {
+    const smallImage = await createSolidTestImage(120, 80);
+    const result = await service.applyDiagonalWatermark(smallImage);
+
+    expect(result.width).toBe(120);
+    expect(result.height).toBe(80);
+    expect(result.buffer.equals(smallImage)).toBe(false);
+  });
+
   it("rejects non-image payloads", async () => {
     const invalid = Buffer.from("<script>alert(1)</script>", "utf8");
     await expect(service.applyDiagonalWatermark(invalid)).rejects.toBeInstanceOf(

@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { Clock } from "@/shared/clock/clock";
-import type { ObjectStoragePort } from "@/shared/ports/storage.port";
+import type {
+  ObjectStoragePort,
+  StoredObjectMeta,
+} from "@/shared/ports/storage.port";
 import {
+  cardSlugSchema,
   catalogQuerySchema,
   createProfileCardSchema,
   createTagSchema,
+  entityIdSchema,
   slugify,
   updateProfileCardSchema,
   updateTagSchema,
@@ -20,8 +25,7 @@ import type { WatermarkService } from "./watermark.service";
 export type CatalogErrorCode =
   | "DUPLICATE_TAG"
   | "TAG_NOT_FOUND"
-  | "CARD_NOT_FOUND"
-  | "INVALID_INPUT";
+  | "CARD_NOT_FOUND";
 
 export class CatalogError extends Error {
   public readonly code: CatalogErrorCode;
@@ -107,11 +111,10 @@ export class CatalogService {
   ) {}
 
   async listTags(): Promise<TagRecord[]> {
-    const tags = await this.prisma.tag.findMany({
+    return this.prisma.tag.findMany({
       orderBy: { name: "asc" },
       select: { id: true, name: true, slug: true },
     });
-    return tags;
   }
 
   async createTag(input: CreateTagInput): Promise<TagRecord> {
@@ -139,16 +142,17 @@ export class CatalogService {
   }
 
   async updateTag(id: string, input: UpdateTagInput): Promise<TagRecord> {
+    const validId = entityIdSchema.parse(id);
     const parsed = updateTagSchema.parse(input);
     const slug = slugify(parsed.name);
 
-    const target = await this.prisma.tag.findUnique({ where: { id } });
+    const target = await this.prisma.tag.findUnique({ where: { id: validId } });
     if (!target) {
       throw new CatalogError("TAG_NOT_FOUND", "Tag not found.");
     }
 
     const conflict = await this.prisma.tag.findUnique({ where: { slug } });
-    if (conflict && conflict.id !== id) {
+    if (conflict && conflict.id !== validId) {
       throw new CatalogError(
         "DUPLICATE_TAG",
         `Tag "${parsed.name}" already exists.`,
@@ -156,7 +160,7 @@ export class CatalogService {
     }
 
     return this.prisma.tag.update({
-      where: { id },
+      where: { id: validId },
       data: {
         name: parsed.name,
         slug,
@@ -167,11 +171,25 @@ export class CatalogService {
   }
 
   async deleteTag(id: string): Promise<void> {
-    const target = await this.prisma.tag.findUnique({ where: { id } });
+    const validId = entityIdSchema.parse(id);
+    const target = await this.prisma.tag.findUnique({ where: { id: validId } });
     if (!target) {
       throw new CatalogError("TAG_NOT_FOUND", "Tag not found.");
     }
-    await this.prisma.tag.delete({ where: { id } });
+    await this.prisma.tag.delete({ where: { id: validId } });
+  }
+
+  private async watermarkAndStorePreview(
+    imageBuffer: Buffer,
+  ): Promise<StoredObjectMeta> {
+    const watermarked =
+      await this.watermarker.applyDiagonalWatermark(imageBuffer);
+    const key = `cards/${randomUUID()}.${watermarked.extension}`;
+    return this.storage.put({
+      key,
+      body: watermarked.buffer,
+      contentType: watermarked.contentType,
+    });
   }
 
   private async resolveTagIds(
@@ -239,15 +257,7 @@ export class CatalogService {
     previewImageBuffer: Buffer,
   ): Promise<ProfileCardRecord> {
     const parsed = createProfileCardSchema.parse(input);
-    const watermarked =
-      await this.watermarker.applyDiagonalWatermark(previewImageBuffer);
-
-    const key = `cards/${randomUUID()}.${watermarked.extension}`;
-    const stored = await this.storage.put({
-      key,
-      body: watermarked.buffer,
-      contentType: watermarked.contentType,
-    });
+    const stored = await this.watermarkAndStorePreview(previewImageBuffer);
 
     try {
       const tagIds = await this.resolveTagIds(parsed.tagIds, parsed.newTagNames);
@@ -286,9 +296,10 @@ export class CatalogService {
     input: UpdateProfileCardInput,
     replacementImageBuffer?: Buffer,
   ): Promise<ProfileCardRecord> {
+    const validId = entityIdSchema.parse(id);
     const parsed = updateProfileCardSchema.parse(input);
     const existing = await this.prisma.profileCard.findUnique({
-      where: { id },
+      where: { id: validId },
     });
     if (!existing) {
       throw new CatalogError("CARD_NOT_FOUND", "Profile Card not found.");
@@ -299,15 +310,7 @@ export class CatalogService {
     let newlyStoredKey: string | null = null;
 
     if (replacementImageBuffer && replacementImageBuffer.byteLength > 0) {
-      const watermarked = await this.watermarker.applyDiagonalWatermark(
-        replacementImageBuffer,
-      );
-      const key = `cards/${randomUUID()}.${watermarked.extension}`;
-      const stored = await this.storage.put({
-        key,
-        body: watermarked.buffer,
-        contentType: watermarked.contentType,
-      });
+      const stored = await this.watermarkAndStorePreview(replacementImageBuffer);
       nextImageKey = stored.key;
       nextImageUrl = stored.publicUrl;
       newlyStoredKey = stored.key;
@@ -318,10 +321,10 @@ export class CatalogService {
       const nextSlug =
         existing.title === parsed.title
           ? existing.slug
-          : await this.generateUniqueCardSlug(parsed.title, id);
+          : await this.generateUniqueCardSlug(parsed.title, validId);
 
       const updated = await this.prisma.profileCard.update({
-        where: { id },
+        where: { id: validId },
         data: {
           slug: nextSlug,
           title: parsed.title,
@@ -342,7 +345,9 @@ export class CatalogService {
       });
 
       if (newlyStoredKey && existing.previewImageKey !== newlyStoredKey) {
-        await this.storage.delete(existing.previewImageKey).catch(() => undefined);
+        await this.storage
+          .delete(existing.previewImageKey)
+          .catch(() => undefined);
       }
 
       return mapCard(updated);
@@ -355,8 +360,9 @@ export class CatalogService {
   }
 
   async archiveProfileCard(id: string): Promise<ProfileCardRecord> {
+    const validId = entityIdSchema.parse(id);
     const existing = await this.prisma.profileCard.findUnique({
-      where: { id },
+      where: { id: validId },
     });
     if (!existing) {
       throw new CatalogError("CARD_NOT_FOUND", "Profile Card not found.");
@@ -364,7 +370,7 @@ export class CatalogService {
 
     const now = this.clock.now();
     const updated = await this.prisma.profileCard.update({
-      where: { id },
+      where: { id: validId },
       data: {
         archivedAt: existing.archivedAt ?? now,
         updatedAt: now,
@@ -426,9 +432,14 @@ export class CatalogService {
   async getPublicProfileCardBySlug(
     slug: string,
   ): Promise<ProfileCardRecord | null> {
+    const parsedSlug = cardSlugSchema.safeParse(slug);
+    if (!parsedSlug.success) {
+      return null;
+    }
+
     const row = await this.prisma.profileCard.findFirst({
       where: {
-        slug,
+        slug: parsedSlug.data,
         archivedAt: null,
       },
       include: {

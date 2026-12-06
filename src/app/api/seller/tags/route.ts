@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
-import { toHttpErrorResponse } from "@/modules/catalog/catalog-http";
+import { toHttpErrorResponse } from "@/infrastructure/http/catalog-http";
 import { createSellerAuthService } from "@/modules/identity/auth";
 
 export async function GET(request: Request) {
