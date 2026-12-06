@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { normalizeGameServer } from "@/shared/domain/game-server";
+import { gameServerSchema } from "@/shared/domain/game-server";
+import { entityIdSchema } from "@/shared/validation/id.schema";
+
+export { entityIdSchema };
 
 export function slugify(raw: string): string {
   return raw
@@ -12,13 +15,6 @@ export function slugify(raw: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
-
-export const entityIdSchema = z
-  .string()
-  .trim()
-  .min(1, "Identifier is required")
-  .max(64, "Identifier is too long")
-  .regex(/^[a-zA-Z0-9_-]+$/, "Invalid identifier format");
 
 export const cardSlugSchema = z
   .string()
@@ -106,12 +102,9 @@ export const catalogQuerySchema = z.object({
   server: z
     .string()
     .trim()
-    .max(20)
     .optional()
-    .transform((v) => {
-      if (!v || v.length === 0) return undefined;
-      return normalizeGameServer(v) ?? undefined;
-    }),
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .pipe(gameServerSchema.optional()),
 });
 
 export type CreateTagInput = z.input<typeof createTagSchema>;

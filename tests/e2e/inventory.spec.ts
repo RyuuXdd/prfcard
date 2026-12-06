@@ -72,6 +72,32 @@ test.describe("Inventory: Holder Accounts, Card Instances, Refills & Server Stoc
     await page.getByTestId("add-holder-btn").click();
     await expect(page.getByTestId(`holder-row-${foundryHolder}`)).toBeVisible();
 
+    // Edit Holder Account IGN inline and verify tab-switch persistence (no stale SSR reset)
+    const renamedAsiaHolder2 = `${asiaHolder2}Ed`;
+    const holderRow2 = page.getByTestId(`holder-row-${asiaHolder2}`);
+    await holderRow2.getByRole("button", { name: /Edit/i }).click();
+    await holderRow2.getByLabel(/Holder In-Game Name/i).fill(renamedAsiaHolder2);
+    await holderRow2.getByRole("button", { name: /Save/i }).click();
+    await expect(
+      page.getByTestId(`holder-row-${renamedAsiaHolder2}`),
+    ).toBeVisible();
+
+    await page.getByTestId("seller-tab-cards").click();
+    await page.getByTestId("seller-tab-inventory").click();
+    await expect(
+      page.getByTestId(`holder-row-${renamedAsiaHolder2}`),
+    ).toBeVisible();
+
+    // Verify 0-3 cap rejection via Seller API (remainingGifts = 4 -> 400)
+    const capRes = await page.request.post("/api/seller/card-instances", {
+      data: {
+        profileCardId: "invalid-check",
+        holderAccountId: "invalid-check",
+        remainingGifts: 4,
+      },
+    });
+    expect(capRes.status()).toBe(400);
+
     // 4. Bind Card Instances: Asia#1 = 2, Asia#2 = 3 (total Asia = 5), Foundry = 1
     await page
       .getByTestId("instance-card-select")
@@ -87,11 +113,11 @@ test.describe("Inventory: Holder Accounts, Card Instances, Refills & Server Stoc
 
     await page
       .getByTestId("instance-holder-select")
-      .selectOption({ label: `[Asia] ${asiaHolder2}` });
+      .selectOption({ label: `[Asia] ${renamedAsiaHolder2}` });
     await page.getByTestId("instance-gifts-input").fill("3");
     await page.getByTestId("save-instance-btn").click();
     await expect(
-      page.getByTestId(`instance-row-${cardSlug}-${asiaHolder2}`),
+      page.getByTestId(`instance-row-${cardSlug}-${renamedAsiaHolder2}`),
     ).toBeVisible();
 
     await page
@@ -128,6 +154,12 @@ test.describe("Inventory: Holder Accounts, Card Instances, Refills & Server Stoc
     await page.getByTestId("server-filter-global").click();
     await expect(page).toHaveURL(/server=Global/);
     await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toHaveCount(0);
+
+    // Search bar server query ("Foundry") finds card whose title does not contain "Foundry"
+    await page.goto("/");
+    await page.getByTestId("catalog-search-input").fill("Foundry");
+    await page.getByTestId("catalog-search-btn").click();
+    await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toBeVisible();
 
     // 6. Open detail page: all 6 servers shown, only Asia & Foundry enabled
     await page.goto(`/cards/${cardSlug}`);

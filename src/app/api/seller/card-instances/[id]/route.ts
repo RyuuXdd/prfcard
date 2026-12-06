@@ -10,10 +10,12 @@ export async function PATCH(
   try {
     await createSellerAuthService().requireSeller(request.headers);
     const { id } = await context.params;
-    const body = (await request.json()) as { remainingGifts?: number };
+    const body = (await request.json()) as { remainingGifts?: unknown };
+    const remainingGifts =
+      typeof body.remainingGifts === "number" ? body.remainingGifts : Number.NaN;
     const cardInstance =
       await createInventoryService().updateCardInstanceStock(id, {
-        remainingGifts: Number(body.remainingGifts),
+        remainingGifts,
       });
     return NextResponse.json({ cardInstance });
   } catch (error) {

@@ -67,6 +67,11 @@ export function SellerCatalogManager({
   );
   const [cards, setCards] = React.useState<ProfileCardRecord[]>(initialCards);
   const [tags, setTags] = React.useState<TagRecord[]>(initialTags);
+  const [holderAccounts, setHolderAccounts] = React.useState<
+    HolderAccountRecord[]
+  >(initialHolderAccounts);
+  const [cardInstances, setCardInstances] =
+    React.useState<CardInstanceRecord[]>(initialCardInstances);
   const [error, setError] = React.useState<string | null>(null);
 
   // Tag CRUD state
@@ -87,9 +92,11 @@ export function SellerCatalogManager({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const refreshData = async () => {
-    const [cardsRes, tagsRes] = await Promise.all([
+    const [cardsRes, tagsRes, holdersRes, instancesRes] = await Promise.all([
       fetch("/api/seller/cards", { credentials: "include" }),
       fetch("/api/seller/tags", { credentials: "include" }),
+      fetch("/api/seller/holder-accounts", { credentials: "include" }),
+      fetch("/api/seller/card-instances", { credentials: "include" }),
     ]);
     if (cardsRes.ok) {
       const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
@@ -98,6 +105,18 @@ export function SellerCatalogManager({
     if (tagsRes.ok) {
       const data = (await tagsRes.json()) as { tags: TagRecord[] };
       setTags(data.tags);
+    }
+    if (holdersRes.ok) {
+      const data = (await holdersRes.json()) as {
+        holderAccounts: HolderAccountRecord[];
+      };
+      setHolderAccounts(data.holderAccounts);
+    }
+    if (instancesRes.ok) {
+      const data = (await instancesRes.json()) as {
+        cardInstances: CardInstanceRecord[];
+      };
+      setCardInstances(data.cardInstances);
     }
   };
 
@@ -307,8 +326,8 @@ export function SellerCatalogManager({
       {activeTab === "inventory" ? (
         <SellerInventoryManager
           cards={cards}
-          initialHolderAccounts={initialHolderAccounts}
-          initialCardInstances={initialCardInstances}
+          holderAccounts={holderAccounts}
+          cardInstances={cardInstances}
           onInventoryChanged={refreshData}
         />
       ) : activeTab === "tags" ? (

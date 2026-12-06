@@ -195,14 +195,33 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     await expect(
       db.prisma.$executeRaw`UPDATE "card_instance" SET "remainingGifts" = 4 WHERE id = ${instAsia1.id}`,
     ).rejects.toThrow();
+
+    // Downward Refill is rejected (instance currently at 3 cannot be refilled down to 1)
+    await expect(
+      inventory.refillCardInstance(instAsia1.id, { remainingGifts: 1 }),
+    ).rejects.toMatchObject({
+      name: "InventoryError",
+      code: "INVALID_REFILL_COUNT",
+    });
+
+    // Holder Account with existing Card Instances cannot change Game Server
+    await expect(
+      inventory.updateHolderAccount(asia1.id, {
+        gameServer: "Global",
+        inGameName: asia1.inGameName,
+      }),
+    ).rejects.toMatchObject({
+      name: "InventoryError",
+      code: "HOLDER_SERVER_IMMUTABLE",
+    });
   });
 
-  it("filters public Profile Cards by Game Server combined with Tag and search query", async () => {
+  it("filters public Profile Cards by Game Server combined with Tag and substring/multi-word server search", async () => {
     const img = await makePng();
     const asiaCard = await catalog.createProfileCard(
       {
-        title: "Asia Dragon Card",
-        description: "Available in Asia",
+        title: "Crimson Blade",
+        description: "Dragon theme design",
         priceUsdCents: 1500,
         priceVnd: 250000,
         tagIds: [],
@@ -212,8 +231,8 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     );
     const foundryCard = await catalog.createProfileCard(
       {
-        title: "Foundry Mecha Card",
-        description: "Available in Foundry",
+        title: "Neon Valkyrie",
+        description: "Mecha style design",
         priceUsdCents: 1600,
         priceVnd: 270000,
         tagIds: [],
@@ -258,9 +277,24 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     });
     expect(globalNone).toHaveLength(0);
 
-    // Searching by server name in q also finds cards stocked on that server
-    const searchFoundry = await catalog.listPublicProfileCards({ q: "Foundry" });
+    // Searching by server name/substring/multi-word matches even when card title & description omit the server name
+    const searchFoundry = await catalog.listPublicProfileCards({
+      q: "Foundry",
+    });
     expect(searchFoundry.map((c) => c.id)).toEqual([foundryCard.id]);
+
+    const searchSubstring = await catalog.listPublicProfileCards({ q: "Foun" });
+    expect(searchSubstring.map((c) => c.id)).toEqual([foundryCard.id]);
+
+    const searchMultiWord = await catalog.listPublicProfileCards({
+      q: "Valkyrie Foundry",
+    });
+    expect(searchMultiWord.map((c) => c.id)).toEqual([foundryCard.id]);
+
+    // Invalid explicit server filter is rejected by Zod
+    await expect(
+      catalog.listPublicProfileCards({ server: "Mars" }),
+    ).rejects.toThrow();
   });
 
   it("rejects creating a Card Instance against an archived Holder Account", async () => {

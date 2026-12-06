@@ -92,7 +92,7 @@
       "ariaLabel": "Các khu vực quản trị Seller",
       "cards": "Profile Cards",
       "tags": "Tags",
-      "inventory": "Tồn kho & Holder"
+      "inventory": "Holder & Server Stock"
     },
     "errors": {
       "saveCard": "Không thể lưu Profile Card.",
@@ -126,8 +126,7 @@
       "saveInstanceButton": "Lưu Card Instance",
       "updateStockButton": "Cập nhật",
       "refillButton": "Refill (3)",
-      "emptyInstances": "Chưa có Card Instance nào.",
-      "lastRefilledLabel": "Refill gần nhất"
+      "emptyInstances": "Chưa có Card Instance nào."
     },
     "tags": {
       "title": "Quản lý Tag",

@@ -3,12 +3,14 @@ import type {
   GameServer as PrismaGameServer,
   PrismaClient,
 } from "@/generated/prisma/client";
+import {
+  fromPrismaGameServer,
+  toPrismaGameServer,
+} from "@/infrastructure/db/game-server.mapper";
 import type { Clock } from "@/shared/clock/clock";
 import {
   createEmptyServerStockMap,
-  fromPrismaGameServer,
-  normalizeGameServer,
-  toPrismaGameServer,
+  matchGameServersInQuery,
   type ServerStockMap,
 } from "@/shared/domain/game-server";
 import type {
@@ -427,9 +429,9 @@ export class CatalogService {
     query: CatalogQueryInput = {},
   ): Promise<ProfileCardRecord[]> {
     const parsed = catalogQuerySchema.parse(query);
-    const matchedServerInQuery = parsed.q
-      ? normalizeGameServer(parsed.q)
-      : null;
+    const matchedServersInQuery = parsed.q
+      ? matchGameServersInQuery(parsed.q)
+      : [];
 
     const rows = await this.prisma.profileCard.findMany({
       where: {
@@ -471,13 +473,14 @@ export class CatalogService {
                     },
                   },
                 },
-                ...(matchedServerInQuery
+                ...(matchedServersInQuery.length > 0
                   ? [
                       {
                         cardInstances: {
                           some: {
-                            gameServer:
-                              toPrismaGameServer(matchedServerInQuery),
+                            gameServer: {
+                              in: matchedServersInQuery.map(toPrismaGameServer),
+                            },
                             remainingGifts: { gt: 0 },
                             archivedAt: null,
                             holderAccount: { archivedAt: null },

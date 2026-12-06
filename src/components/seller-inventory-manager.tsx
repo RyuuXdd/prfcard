@@ -36,9 +36,9 @@ import {
 
 export interface SellerInventoryManagerProps {
   cards: ProfileCardRecord[];
-  initialHolderAccounts: HolderAccountRecord[];
-  initialCardInstances: CardInstanceRecord[];
-  onInventoryChanged?: () => Promise<void>;
+  holderAccounts: HolderAccountRecord[];
+  cardInstances: CardInstanceRecord[];
+  onInventoryChanged: () => Promise<void>;
 }
 
 async function readResponseError(
@@ -51,17 +51,12 @@ async function readResponseError(
 
 export function SellerInventoryManager({
   cards,
-  initialHolderAccounts,
-  initialCardInstances,
+  holderAccounts: holders,
+  cardInstances: instances,
   onInventoryChanged,
 }: SellerInventoryManagerProps) {
   const t = useTranslations("seller");
 
-  const [holders, setHolders] = React.useState<HolderAccountRecord[]>(
-    initialHolderAccounts,
-  );
-  const [instances, setInstances] =
-    React.useState<CardInstanceRecord[]>(initialCardInstances);
   const [error, setError] = React.useState<string | null>(null);
 
   // Holder Account create form
@@ -104,12 +99,17 @@ export function SellerInventoryManager({
   const [draftStock, setDraftStock] = React.useState<Record<string, string>>(
     () =>
       Object.fromEntries(
-        initialCardInstances.map((inst) => [
-          inst.id,
-          String(inst.remainingGifts),
-        ]),
+        instances.map((inst) => [inst.id, String(inst.remainingGifts)]),
       ),
   );
+
+  React.useEffect(() => {
+    setDraftStock(
+      Object.fromEntries(
+        instances.map((inst) => [inst.id, String(inst.remainingGifts)]),
+      ),
+    );
+  }, [instances]);
 
   React.useEffect(() => {
     if (
@@ -130,33 +130,7 @@ export function SellerInventoryManager({
   }, [activeHolders, selectedHolderId]);
 
   const refreshInventory = async () => {
-    const [holdersRes, instancesRes] = await Promise.all([
-      fetch("/api/seller/holder-accounts", { credentials: "include" }),
-      fetch("/api/seller/card-instances", { credentials: "include" }),
-    ]);
-    if (holdersRes.ok) {
-      const data = (await holdersRes.json()) as {
-        holderAccounts: HolderAccountRecord[];
-      };
-      setHolders(data.holderAccounts);
-    }
-    if (instancesRes.ok) {
-      const data = (await instancesRes.json()) as {
-        cardInstances: CardInstanceRecord[];
-      };
-      setInstances(data.cardInstances);
-      setDraftStock(
-        Object.fromEntries(
-          data.cardInstances.map((inst) => [
-            inst.id,
-            String(inst.remainingGifts),
-          ]),
-        ),
-      );
-    }
-    if (onInventoryChanged) {
-      await onInventoryChanged();
-    }
+    await onInventoryChanged();
   };
 
   const handleCreateHolder = async (

@@ -23,12 +23,14 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       profileCardId?: string;
       holderAccountId?: string;
-      remainingGifts?: number;
+      remainingGifts?: unknown;
     };
+    const remainingGifts =
+      typeof body.remainingGifts === "number" ? body.remainingGifts : Number.NaN;
     const cardInstance = await createInventoryService().upsertCardInstance({
       profileCardId: body.profileCardId ?? "",
       holderAccountId: body.holderAccountId ?? "",
-      remainingGifts: Number(body.remainingGifts),
+      remainingGifts,
     });
     return NextResponse.json({ cardInstance }, { status: 201 });
   } catch (error) {

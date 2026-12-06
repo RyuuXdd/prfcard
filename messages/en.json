@@ -92,7 +92,7 @@
       "ariaLabel": "Seller Backoffice sections",
       "cards": "Profile Cards",
       "tags": "Tags",
-      "inventory": "Inventory"
+      "inventory": "Holders & Stock"
     },
     "errors": {
       "saveCard": "Failed to save Profile Card.",
@@ -126,8 +126,7 @@
       "saveInstanceButton": "Save Card Instance",
       "updateStockButton": "Update",
       "refillButton": "Refill (3)",
-      "emptyInstances": "No Card Instances configured yet.",
-      "lastRefilledLabel": "Last refilled"
+      "emptyInstances": "No Card Instances configured yet."
     },
     "tags": {
       "title": "Tag Manager",

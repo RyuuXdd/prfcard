@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { entityIdSchema } from "@/modules/catalog/catalog.schemas";
 import {
   gameServerSchema,
   MAX_GIFTS_PER_CARD_INSTANCE,
 } from "@/shared/domain/game-server";
+import { entityIdSchema } from "@/shared/validation/id.schema";
 
 export const holderInGameNameSchema = z
   .string()

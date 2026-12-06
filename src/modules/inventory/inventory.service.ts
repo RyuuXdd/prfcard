@@ -2,15 +2,13 @@ import type {
   GameServer as PrismaGameServer,
   PrismaClient,
 } from "@/generated/prisma/client";
-import { entityIdSchema } from "@/modules/catalog/catalog.schemas";
-import type { Clock } from "@/shared/clock/clock";
 import {
-  createEmptyServerStockMap,
   fromPrismaGameServer,
   toPrismaGameServer,
-  type GameServer,
-  type ServerStockMap,
-} from "@/shared/domain/game-server";
+} from "@/infrastructure/db/game-server.mapper";
+import type { Clock } from "@/shared/clock/clock";
+import type { GameServer } from "@/shared/domain/game-server";
+import { entityIdSchema } from "@/shared/validation/id.schema";
 import {
   createHolderAccountSchema,
   refillCardInstanceSchema,
@@ -28,9 +26,12 @@ export type InventoryErrorCode =
   | "DUPLICATE_HOLDER_ACCOUNT"
   | "HOLDER_ACCOUNT_NOT_FOUND"
   | "HOLDER_ACCOUNT_ARCHIVED"
+  | "HOLDER_SERVER_IMMUTABLE"
   | "PROFILE_CARD_NOT_FOUND"
   | "PROFILE_CARD_ARCHIVED"
-  | "CARD_INSTANCE_NOT_FOUND";
+  | "CARD_INSTANCE_NOT_FOUND"
+  | "CARD_INSTANCE_ARCHIVED"
+  | "INVALID_REFILL_COUNT";
 
 export class InventoryError extends Error {
   public readonly code: InventoryErrorCode;
@@ -67,6 +68,11 @@ export interface CardInstanceRecord {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const CARD_INSTANCE_INCLUDE = {
+  profileCard: { select: { title: true, slug: true } },
+  holderAccount: { select: { inGameName: true, archivedAt: true } },
+} as const;
 
 function mapHolderAccount(row: {
   id: string;
@@ -182,11 +188,22 @@ export class InventoryService {
 
     const existing = await this.prisma.holderAccount.findUnique({
       where: { id: validId },
+      include: { _count: { select: { cardInstances: true } } },
     });
     if (!existing) {
       throw new InventoryError(
         "HOLDER_ACCOUNT_NOT_FOUND",
         "Holder Account not found.",
+      );
+    }
+
+    if (
+      existing.gameServer !== prismaServer &&
+      existing._count.cardInstances > 0
+    ) {
+      throw new InventoryError(
+        "HOLDER_SERVER_IMMUTABLE",
+        "Cannot change Game Server for a Holder Account that already owns Card Instances.",
       );
     }
 
@@ -205,26 +222,14 @@ export class InventoryService {
       );
     }
 
-    const now = this.clock.now();
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const account = await tx.holderAccount.update({
-        where: { id: validId },
-        data: {
-          gameServer: prismaServer,
-          inGameName: parsed.inGameName,
-          notes: parsed.notes,
-          updatedAt: now,
-        },
-      });
-
-      if (existing.gameServer !== prismaServer) {
-        await tx.cardInstance.updateMany({
-          where: { holderAccountId: validId },
-          data: { gameServer: prismaServer, updatedAt: now },
-        });
-      }
-
-      return account;
+    const updated = await this.prisma.holderAccount.update({
+      where: { id: validId },
+      data: {
+        gameServer: prismaServer,
+        inGameName: parsed.inGameName,
+        notes: parsed.notes,
+        updatedAt: this.clock.now(),
+      },
     });
 
     return mapHolderAccount(updated);
@@ -272,10 +277,7 @@ export class InventoryService {
               holderAccount: { archivedAt: null },
             }),
       },
-      include: {
-        profileCard: { select: { title: true, slug: true } },
-        holderAccount: { select: { inGameName: true, archivedAt: true } },
-      },
+      include: CARD_INSTANCE_INCLUDE,
       orderBy: [
         { gameServer: "asc" },
         { profileCard: { title: "asc" } },
@@ -347,10 +349,7 @@ export class InventoryService {
         archivedAt: null,
         updatedAt: now,
       },
-      include: {
-        profileCard: { select: { title: true, slug: true } },
-        holderAccount: { select: { inGameName: true, archivedAt: true } },
-      },
+      include: CARD_INSTANCE_INCLUDE,
     });
 
     return mapCardInstance(record);
@@ -373,6 +372,18 @@ export class InventoryService {
         "Card Instance not found.",
       );
     }
+    if (existing.archivedAt !== null) {
+      throw new InventoryError(
+        "CARD_INSTANCE_ARCHIVED",
+        "Cannot update stock on an archived Card Instance.",
+      );
+    }
+    if (existing.profileCard.archivedAt !== null) {
+      throw new InventoryError(
+        "PROFILE_CARD_ARCHIVED",
+        "Cannot update stock on an archived Profile Card.",
+      );
+    }
     if (existing.holderAccount.archivedAt !== null) {
       throw new InventoryError(
         "HOLDER_ACCOUNT_ARCHIVED",
@@ -386,10 +397,7 @@ export class InventoryService {
         remainingGifts: parsed.remainingGifts,
         updatedAt: this.clock.now(),
       },
-      include: {
-        profileCard: { select: { title: true, slug: true } },
-        holderAccount: { select: { inGameName: true, archivedAt: true } },
-      },
+      include: CARD_INSTANCE_INCLUDE,
     });
 
     return mapCardInstance(updated);
@@ -424,6 +432,12 @@ export class InventoryService {
         "Cannot Refill on an archived Holder Account.",
       );
     }
+    if (parsed.remainingGifts < existing.remainingGifts) {
+      throw new InventoryError(
+        "INVALID_REFILL_COUNT",
+        "Refill cannot reduce remaining gifts below the current count.",
+      );
+    }
 
     const now = this.clock.now();
     const updated = await this.prisma.cardInstance.update({
@@ -434,44 +448,9 @@ export class InventoryService {
         archivedAt: null,
         updatedAt: now,
       },
-      include: {
-        profileCard: { select: { title: true, slug: true } },
-        holderAccount: { select: { inGameName: true, archivedAt: true } },
-      },
+      include: CARD_INSTANCE_INCLUDE,
     });
 
     return mapCardInstance(updated);
-  }
-
-  async computeServerStockByCardIds(
-    profileCardIds: string[],
-  ): Promise<Map<string, ServerStockMap>> {
-    const result = new Map<string, ServerStockMap>();
-    for (const id of profileCardIds) {
-      result.set(id, createEmptyServerStockMap());
-    }
-    if (profileCardIds.length === 0) {
-      return result;
-    }
-
-    const grouped = await this.prisma.cardInstance.groupBy({
-      by: ["profileCardId", "gameServer"],
-      where: {
-        profileCardId: { in: profileCardIds },
-        archivedAt: null,
-        holderAccount: { archivedAt: null },
-      },
-      _sum: { remainingGifts: true },
-    });
-
-    for (const row of grouped) {
-      const stockMap =
-        result.get(row.profileCardId) ?? createEmptyServerStockMap();
-      const server = fromPrismaGameServer(row.gameServer);
-      stockMap[server] = row._sum.remainingGifts ?? 0;
-      result.set(row.profileCardId, stockMap);
-    }
-
-    return result;
   }
 }

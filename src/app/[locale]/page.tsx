@@ -45,13 +45,20 @@ export default async function StorefrontHomePage({
     tagSlug: rawTag,
     server: rawServer,
   });
-  const q = parsedQuery.success ? (parsedQuery.data.q ?? "") : "";
+  const invalidServerFilter = rawServer.length > 0 && !parsedQuery.success;
+  const q = parsedQuery.success ? (parsedQuery.data.q ?? "") : rawQ;
   const tagSlug = parsedQuery.success ? (parsedQuery.data.tagSlug ?? "") : "";
   const server = parsedQuery.success ? (parsedQuery.data.server ?? "") : "";
 
   const catalog = createCatalogService();
   const [cards, tags] = await Promise.all([
-    catalog.listPublicProfileCards({ q, tagSlug, server: server || undefined }),
+    invalidServerFilter
+      ? Promise.resolve([])
+      : catalog.listPublicProfileCards({
+          q,
+          tagSlug,
+          server: server || undefined,
+        }),
     catalog.listTags(),
   ]);
 

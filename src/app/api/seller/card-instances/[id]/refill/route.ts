@@ -11,12 +11,17 @@ export async function POST(
     await createSellerAuthService().requireSeller(request.headers);
     const { id } = await context.params;
     const body = (await request.json().catch(() => ({}))) as {
-      remainingGifts?: number;
+      remainingGifts?: unknown;
     };
     const cardInstance = await createInventoryService().refillCardInstance(
       id,
       body.remainingGifts !== undefined
-        ? { remainingGifts: Number(body.remainingGifts) }
+        ? {
+            remainingGifts:
+              typeof body.remainingGifts === "number"
+                ? body.remainingGifts
+                : Number.NaN,
+          }
         : {},
     );
     return NextResponse.json({ cardInstance });
