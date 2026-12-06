@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server";
+import { createCatalogService } from "@/modules/catalog/catalog.factory";
+import { toHttpErrorResponse } from "@/modules/catalog/catalog-http";
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const cards = await createCatalogService().listPublicProfileCards({
+      q: searchParams.get("q") ?? undefined,
+      tagSlug: searchParams.get("tag") ?? undefined,
+    });
+    return NextResponse.json({ cards });
+  } catch (error) {
+    return toHttpErrorResponse(error);
+  }
+}

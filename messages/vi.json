@@ -5,21 +5,62 @@
   },
   "nav": {
     "storefront": "Cửa hàng",
+    "catalog": "Danh mục",
     "sellerPortal": "Quản trị Seller",
     "languageLabel": "Ngôn ngữ",
     "english": "EN",
     "vietnamese": "VI"
   },
+  "header": {
+    "primaryNav": "Điều hướng chính",
+    "toggleTheme": "Chuyển chế độ màu",
+    "switchToLight": "Chuyển sang chế độ sáng",
+    "switchToDark": "Chuyển sang chế độ tối",
+    "cartWithCount": "Giỏ hàng, {count} mục"
+  },
+  "common": {
+    "skipToContent": "Bỏ qua đến nội dung chính",
+    "browseCards": "Xem danh mục Profile Card"
+  },
+  "states": {
+    "notFoundTitle": "Không tìm thấy trang",
+    "notFoundDescription": "Profile Card hoặc trang bạn yêu cầu không tồn tại."
+  },
+  "footer": {
+    "storefrontSummary": "Cửa hàng Profile Card Epic Seven đơn người bán, giao trực tiếp qua In-Game Gift.",
+    "privacyNote": "IGN Holder Account chỉ được hiển thị sau khi thanh toán thành công.",
+    "internationalTitle": "Đặt làm riêng & Thanh toán quốc tế",
+    "internationalBody": "Muốn đặt thiết kế riêng hoặc thanh toán ngoài VietQR? Liên hệ trực tiếp Seller qua Discord.",
+    "discordCta": "Liên hệ Seller qua Discord"
+  },
   "home": {
     "badge": "Cửa hàng Profile Card Epic Seven",
     "heroTitle": "Profile Card Epic Seven làm sẵn, giao trực tiếp trong game",
-    "heroSubtitle": "Xem mẫu thiết kế có sẵn cùng tồn kho trực tiếp trên 6 server Asia, Global, Japan, Europe, Korea và Foundry. Đặt mua nhanh không cần nhắn tin dài dòng.",
+    "heroSubtitle": "Duyệt các mẫu thiết kế có sẵn cho 6 server Asia, Global, Japan, Europe, Korea và Foundry. Đặt mua nhanh không cần nhắn tin dài dòng.",
     "serversTitle": "Các Game Server hỗ trợ",
-    "catalogNoticeTitle": "Danh mục Profile Card sắp mở",
-    "catalogNoticeBody": "Nền tảng Walking Skeleton đã sẵn sàng. Danh mục Profile Card, tồn kho theo server và giỏ hàng sẽ được triển khai ở các lát cắt tiếp theo.",
     "discordCardTitle": "Đặt làm riêng & Thanh toán quốc tế",
     "discordCardBody": "Muốn đặt thiết kế Profile Card riêng hoặc thanh toán ngoài VietQR (PayPal, Wise...)? Liên hệ trực tiếp với Seller qua Discord.",
     "discordCta": "Liên hệ Seller qua Discord"
+  },
+  "catalog": {
+    "sectionTitle": "Danh mục Profile Card",
+    "searchPlaceholder": "Tìm Profile Card theo tên, mô tả hoặc tag...",
+    "searchButton": "Tìm kiếm",
+    "clearFilters": "Xóa bộ lọc",
+    "allTags": "Tất cả Tag",
+    "emptyTitle": "Không tìm thấy Profile Card phù hợp",
+    "emptyBody": "Hãy thử xóa từ khóa hoặc chọn Tag khác.",
+    "emptyStoreTitle": "Chưa có Profile Card nào được đăng",
+    "emptyStoreBody": "Hãy quay lại sau để xem các mẫu Profile Card Epic Seven mới.",
+    "internationalLabel": "International",
+    "vietqrLabel": "VietQR",
+    "viewDetails": "Xem chi tiết",
+    "backToCatalog": "Quay lại danh mục",
+    "sellerNotesTitle": "Mô tả từ Seller",
+    "noDescription": "Không có ghi chú thêm từ Seller.",
+    "tagsLabel": "Tags",
+    "pricingNote": "Hai mức giá cố định độc lập theo phương thức thanh toán. Đơn quốc tế liên hệ trực tiếp Seller qua Discord.",
+    "internationalCta": "Đặt mua quốc tế qua Discord"
   },
   "seller": {
     "loginTitle": "Đăng nhập Seller",
@@ -33,12 +74,50 @@
     "backToStorefront": "Quay lại cửa hàng",
     "dashboardBadge": "Khu vực quản trị bảo vệ",
     "dashboardTitle": "Quản trị Seller",
-    "dashboardSubtitle": "Đã đăng nhập bằng phiên Seller lưu trong cơ sở dữ liệu.",
+    "dashboardSubtitle": "Quản lý Profile Card, Tag và ảnh preview gắn watermark.",
     "signedInAs": "Đang đăng nhập với",
     "roleLabel": "Vai trò",
     "signOutButton": "Đăng xuất",
     "signingOut": "Đang đăng xuất...",
-    "nextSlicesTitle": "Các phân hệ sắp triển khai",
-    "nextSlicesBody": "Quản lý Profile Card, Tag, Holder Account, Card Instance, Manual Order và Báo cáo doanh thu sẽ được tích hợp vào khu vực này ở các ticket tiếp theo."
+    "tabs": {
+      "cards": "Profile Cards",
+      "tags": "Tags"
+    },
+    "tags": {
+      "title": "Quản lý Tag",
+      "subtitle": "Quản lý danh mục phục vụ tìm kiếm và lọc trên cửa hàng.",
+      "newTagPlaceholder": "Tên Tag mới (vd: Moonlight)",
+      "addButton": "Thêm Tag",
+      "editButton": "Sửa",
+      "saveButton": "Lưu",
+      "cancelButton": "Hủy",
+      "deleteButton": "Xóa",
+      "empty": "Chưa có Tag nào."
+    },
+    "cards": {
+      "createTitle": "Tải lên Profile Card mới",
+      "editTitle": "Chỉnh sửa Profile Card",
+      "watermarkHint": "Ảnh preview sẽ tự động được gắn watermark chữ chạy chéo prfcard khi tải lên. Ảnh gốc không bao giờ được lưu hay công khai.",
+      "titleLabel": "Tên Profile Card",
+      "descriptionLabel": "Mô tả / Ghi chú của Seller",
+      "priceUsdLabel": "Giá International (USD)",
+      "priceVndLabel": "Giá VietQR (VND)",
+      "imageLabel": "Ảnh Preview (PNG, JPEG, WebP)",
+      "imageOptionalLabel": "Thay ảnh Preview mới (tùy chọn)",
+      "existingTagsLabel": "Chọn Tag có sẵn",
+      "inlineTagsLabel": "Thêm Tag mới nhanh (ngăn cách bằng dấu phẩy)",
+      "inlineTagsPlaceholder": "vd: Moonlight, Limited",
+      "createButton": "Tạo Profile Card",
+      "updateButton": "Lưu thay đổi",
+      "cancelEdit": "Hủy sửa",
+      "saving": "Đang lưu...",
+      "listTitle": "Tất cả Profile Card",
+      "empty": "Chưa có Profile Card nào.",
+      "statusActive": "Đang bán",
+      "statusArchived": "Đã lưu trữ",
+      "editAction": "Sửa",
+      "archiveAction": "Lưu trữ",
+      "viewAction": "Xem"
+    }
   }
 }

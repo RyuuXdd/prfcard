@@ -73,3 +73,43 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+model Tag {
+  id           String           @id @default(cuid())
+  name         String
+  slug         String           @unique
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  profileCards ProfileCardTag[]
+
+  @@map("tag")
+}
+
+model ProfileCard {
+  id              String           @id @default(cuid())
+  slug            String           @unique
+  title           String
+  description     String           @default("")
+  priceUsdCents   Int
+  priceVnd        Int
+  previewImageKey String
+  previewImageUrl String
+  archivedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  tags            ProfileCardTag[]
+
+  @@index([archivedAt])
+  @@map("profile_card")
+}
+
+model ProfileCardTag {
+  profileCardId String
+  tagId         String
+  profileCard   ProfileCard @relation(fields: [profileCardId], references: [id], onDelete: Cascade)
+  tag           Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([profileCardId, tagId])
+  @@index([tagId])
+  @@map("profile_card_tag")
+}

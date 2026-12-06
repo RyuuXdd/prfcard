@@ -1,0 +1,70 @@
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import {
+  WatermarkError,
+  WatermarkService,
+} from "@/modules/catalog/watermark.service";
+
+async function createSolidTestImage(width: number, height: number): Promise<Buffer> {
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: 4,
+      background: { r: 20, g: 24, b: 48, alpha: 1 },
+    },
+  })
+    .png()
+    .toBuffer();
+}
+
+describe("WatermarkService", () => {
+  const service = new WatermarkService();
+
+  it("applies a uniform-angle diagonal tiled prfcard watermark across the full image", async () => {
+    const original = await createSolidTestImage(640, 360);
+    const result = await service.applyDiagonalWatermark(original);
+
+    expect(result.contentType).toBe("image/webp");
+    expect(result.buffer.equals(original)).toBe(false);
+
+    const meta = await sharp(result.buffer).metadata();
+    expect(meta.width).toBe(640);
+    expect(meta.height).toBe(360);
+
+    // Verify watermark visibly alters pixels in all four quadrants (tiled full coverage)
+    const quadrants = [
+      { left: 0, top: 0, width: 320, height: 180 },
+      { left: 320, top: 0, width: 320, height: 180 },
+      { left: 0, top: 180, width: 320, height: 180 },
+      { left: 320, top: 180, width: 320, height: 180 },
+    ];
+
+    for (const region of quadrants) {
+      const stats = await sharp(result.buffer).extract(region).stats();
+      const maxChannelSpread = Math.max(
+        ...stats.channels.slice(0, 3).map((ch) => ch.max - ch.min),
+      );
+      expect(maxChannelSpread).toBeGreaterThan(5);
+    }
+  });
+
+  it("rejects non-image payloads", async () => {
+    const invalid = Buffer.from("<script>alert(1)</script>", "utf8");
+    await expect(service.applyDiagonalWatermark(invalid)).rejects.toBeInstanceOf(
+      WatermarkError,
+    );
+  });
+
+  it("rejects images exceeding the configured size limit", async () => {
+    const strictService = new WatermarkService({ maxBytes: 128 });
+    const image = await createSolidTestImage(100, 100);
+
+    await expect(
+      strictService.applyDiagonalWatermark(image),
+    ).rejects.toMatchObject({
+      name: "WatermarkError",
+      code: "IMAGE_TOO_LARGE",
+    });
+  });
+});

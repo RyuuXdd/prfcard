@@ -16,6 +16,9 @@ next-env.d.ts
 # Prisma generated client
 src/generated/prisma/
 
+# Local object storage
+.storage/
+
 # Testing & coverage
 coverage/
 playwright-report/

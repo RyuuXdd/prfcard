@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { SellerCatalogManager } from "@/components/seller-catalog-manager";
 import { SellerSignOutButton } from "@/components/seller-signout-button";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { redirect } from "@/i18n/navigation";
+import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
 
 export const dynamic = "force-dynamic";
@@ -33,13 +35,19 @@ export default async function SellerBackofficePage({
     return null;
   }
 
+  const catalog = createCatalogService();
+  const [cards, tags] = await Promise.all([
+    catalog.listSellerProfileCards({ includeArchived: true }),
+    catalog.listTags(),
+  ]);
+
   const t = await getTranslations("seller");
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.18),_transparent_55%)]">
       <StorefrontHeader />
 
-      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-12 sm:px-6">
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <Badge>
@@ -58,7 +66,7 @@ export default async function SellerBackofficePage({
         </div>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="pb-3">
             <CardTitle>{verified.seller.name}</CardTitle>
             <CardDescription>
               {t("signedInAs")}:{" "}
@@ -78,12 +86,7 @@ export default async function SellerBackofficePage({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("nextSlicesTitle")}</CardTitle>
-            <CardDescription>{t("nextSlicesBody")}</CardDescription>
-          </CardHeader>
-        </Card>
+        <SellerCatalogManager initialCards={cards} initialTags={tags} />
       </main>
     </div>
   );

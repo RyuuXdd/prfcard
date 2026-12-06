@@ -5,21 +5,62 @@
   },
   "nav": {
     "storefront": "Storefront",
+    "catalog": "Catalog",
     "sellerPortal": "Seller Backoffice",
     "languageLabel": "Language",
     "english": "EN",
     "vietnamese": "VI"
   },
+  "header": {
+    "primaryNav": "Primary navigation",
+    "toggleTheme": "Toggle color theme",
+    "switchToLight": "Switch to light mode",
+    "switchToDark": "Switch to dark mode",
+    "cartWithCount": "Cart, {count, plural, =1 {1 item} other {# items}}"
+  },
+  "common": {
+    "skipToContent": "Skip to main content",
+    "browseCards": "Browse Profile Cards"
+  },
+  "states": {
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The Profile Card or page you requested could not be found."
+  },
+  "footer": {
+    "storefrontSummary": "Single-seller Epic Seven Profile Card storefront with direct In-Game Gift delivery.",
+    "privacyNote": "Holder Account IGNs are revealed only after verified payment.",
+    "internationalTitle": "Custom Commissions & International Orders",
+    "internationalBody": "Looking for a custom Profile Card or paying outside VietQR? Message the Seller on Discord.",
+    "discordCta": "Contact Seller on Discord"
+  },
   "home": {
     "badge": "Epic Seven Digital Storefront",
     "heroTitle": "Curated Epic Seven Profile Cards, gifted straight in-game",
-    "heroSubtitle": "Browse pre-made designs with live server availability across Asia, Global, Japan, Europe, Korea, and Foundry. Fast checkout without back-and-forth messaging.",
+    "heroSubtitle": "Browse pre-made designs across Asia, Global, Japan, Europe, Korea, and Foundry. Fast checkout without back-and-forth messaging.",
     "serversTitle": "Supported Game Servers",
-    "catalogNoticeTitle": "Catalog launching next",
-    "catalogNoticeBody": "The walking skeleton is live. Profile Card browsing, server stock badges, and checkout arrive in the next vertical slices.",
     "discordCardTitle": "Custom Commissions & International Orders",
     "discordCardBody": "Looking for a custom-designed Profile Card or paying outside VietQR (PayPal, Wise, and more)? Message the Seller directly on Discord.",
     "discordCta": "Contact Seller on Discord"
+  },
+  "catalog": {
+    "sectionTitle": "Profile Card Catalog",
+    "searchPlaceholder": "Search Profile Cards by title, notes, or tag...",
+    "searchButton": "Search",
+    "clearFilters": "Clear filters",
+    "allTags": "All Tags",
+    "emptyTitle": "No Profile Cards match your filters",
+    "emptyBody": "Try clearing your search or choosing a different Tag.",
+    "emptyStoreTitle": "No Profile Cards listed yet",
+    "emptyStoreBody": "Check back soon for new pre-made Epic Seven Profile Cards.",
+    "internationalLabel": "International",
+    "vietqrLabel": "VietQR",
+    "viewDetails": "View details",
+    "backToCatalog": "Back to catalog",
+    "sellerNotesTitle": "Seller Notes",
+    "noDescription": "No additional notes from the Seller.",
+    "tagsLabel": "Tags",
+    "pricingNote": "Independent fixed prices by payment method. International orders are arranged with the Seller via Discord.",
+    "internationalCta": "Order Internationally via Discord"
   },
   "seller": {
     "loginTitle": "Seller Sign In",
@@ -33,12 +74,50 @@
     "backToStorefront": "Back to storefront",
     "dashboardBadge": "Protected Seller Workspace",
     "dashboardTitle": "Seller Backoffice",
-    "dashboardSubtitle": "Signed in with a database-backed Seller session.",
+    "dashboardSubtitle": "Manage Profile Cards, Tags, and watermarked previews.",
     "signedInAs": "Signed in as",
     "roleLabel": "Role",
     "signOutButton": "Sign Out",
     "signingOut": "Signing out...",
-    "nextSlicesTitle": "Upcoming Backoffice Modules",
-    "nextSlicesBody": "Profile Card catalog, Tag manager, Holder Accounts, Card Instances, Manual Orders, and Revenue Reporting will plug into this protected workspace in subsequent slices."
+    "tabs": {
+      "cards": "Profile Cards",
+      "tags": "Tags"
+    },
+    "tags": {
+      "title": "Tag Manager",
+      "subtitle": "Organize categories used for storefront search and filtering.",
+      "newTagPlaceholder": "New Tag name (e.g. Moonlight)",
+      "addButton": "Add Tag",
+      "editButton": "Edit",
+      "saveButton": "Save",
+      "cancelButton": "Cancel",
+      "deleteButton": "Delete",
+      "empty": "No Tags created yet."
+    },
+    "cards": {
+      "createTitle": "Upload New Profile Card",
+      "editTitle": "Edit Profile Card",
+      "watermarkHint": "Preview images are automatically stamped with a diagonal tiled prfcard watermark on upload. Originals are never stored or exposed.",
+      "titleLabel": "Profile Card Title",
+      "descriptionLabel": "Seller Description / Notes",
+      "priceUsdLabel": "International Price (USD)",
+      "priceVndLabel": "VietQR Price (VND)",
+      "imageLabel": "Preview Image (PNG, JPEG, WebP)",
+      "imageOptionalLabel": "Replace Preview Image (optional)",
+      "existingTagsLabel": "Select Existing Tags",
+      "inlineTagsLabel": "Add New Tags Inline (comma-separated)",
+      "inlineTagsPlaceholder": "e.g. Moonlight, Limited",
+      "createButton": "Create Profile Card",
+      "updateButton": "Save Changes",
+      "cancelEdit": "Cancel Edit",
+      "saving": "Saving...",
+      "listTitle": "All Profile Cards",
+      "empty": "No Profile Cards uploaded yet.",
+      "statusActive": "Active",
+      "statusArchived": "Archived",
+      "editAction": "Edit",
+      "archiveAction": "Archive",
+      "viewAction": "View"
+    }
   }
 }

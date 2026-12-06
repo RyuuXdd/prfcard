@@ -1,0 +1,455 @@
+import { randomUUID } from "node:crypto";
+import type { PrismaClient } from "@/generated/prisma/client";
+import type { Clock } from "@/shared/clock/clock";
+import type { ObjectStoragePort } from "@/shared/ports/storage.port";
+import {
+  catalogQuerySchema,
+  createProfileCardSchema,
+  createTagSchema,
+  slugify,
+  updateProfileCardSchema,
+  updateTagSchema,
+  type CatalogQueryInput,
+  type CreateProfileCardInput,
+  type CreateTagInput,
+  type UpdateProfileCardInput,
+  type UpdateTagInput,
+} from "./catalog.schemas";
+import type { WatermarkService } from "./watermark.service";
+
+export type CatalogErrorCode =
+  | "DUPLICATE_TAG"
+  | "TAG_NOT_FOUND"
+  | "CARD_NOT_FOUND"
+  | "INVALID_INPUT";
+
+export class CatalogError extends Error {
+  public readonly code: CatalogErrorCode;
+
+  constructor(code: CatalogErrorCode, message: string) {
+    super(message);
+    this.name = "CatalogError";
+    this.code = code;
+  }
+}
+
+export interface TagRecord {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface ProfileCardRecord {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  priceUsdCents: number;
+  priceVnd: number;
+  previewImageKey: string;
+  previewImageUrl: string;
+  archivedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  tags: TagRecord[];
+}
+
+interface PrismaCardWithTags {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  priceUsdCents: number;
+  priceVnd: number;
+  previewImageKey: string;
+  previewImageUrl: string;
+  archivedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  tags: Array<{
+    tag: {
+      id: string;
+      name: string;
+      slug: string;
+    };
+  }>;
+}
+
+function mapCard(row: PrismaCardWithTags): ProfileCardRecord {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    priceUsdCents: row.priceUsdCents,
+    priceVnd: row.priceVnd,
+    previewImageKey: row.previewImageKey,
+    previewImageUrl: row.previewImageUrl,
+    archivedAt: row.archivedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    tags: row.tags
+      .map((entry) => ({
+        id: entry.tag.id,
+        name: entry.tag.name,
+        slug: entry.tag.slug,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+export class CatalogService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly storage: ObjectStoragePort,
+    private readonly watermarker: WatermarkService,
+    private readonly clock: Clock,
+  ) {}
+
+  async listTags(): Promise<TagRecord[]> {
+    const tags = await this.prisma.tag.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, slug: true },
+    });
+    return tags;
+  }
+
+  async createTag(input: CreateTagInput): Promise<TagRecord> {
+    const parsed = createTagSchema.parse(input);
+    const slug = slugify(parsed.name);
+
+    const existing = await this.prisma.tag.findUnique({ where: { slug } });
+    if (existing) {
+      throw new CatalogError(
+        "DUPLICATE_TAG",
+        `Tag "${parsed.name}" already exists.`,
+      );
+    }
+
+    const now = this.clock.now();
+    return this.prisma.tag.create({
+      data: {
+        name: parsed.name,
+        slug,
+        createdAt: now,
+        updatedAt: now,
+      },
+      select: { id: true, name: true, slug: true },
+    });
+  }
+
+  async updateTag(id: string, input: UpdateTagInput): Promise<TagRecord> {
+    const parsed = updateTagSchema.parse(input);
+    const slug = slugify(parsed.name);
+
+    const target = await this.prisma.tag.findUnique({ where: { id } });
+    if (!target) {
+      throw new CatalogError("TAG_NOT_FOUND", "Tag not found.");
+    }
+
+    const conflict = await this.prisma.tag.findUnique({ where: { slug } });
+    if (conflict && conflict.id !== id) {
+      throw new CatalogError(
+        "DUPLICATE_TAG",
+        `Tag "${parsed.name}" already exists.`,
+      );
+    }
+
+    return this.prisma.tag.update({
+      where: { id },
+      data: {
+        name: parsed.name,
+        slug,
+        updatedAt: this.clock.now(),
+      },
+      select: { id: true, name: true, slug: true },
+    });
+  }
+
+  async deleteTag(id: string): Promise<void> {
+    const target = await this.prisma.tag.findUnique({ where: { id } });
+    if (!target) {
+      throw new CatalogError("TAG_NOT_FOUND", "Tag not found.");
+    }
+    await this.prisma.tag.delete({ where: { id } });
+  }
+
+  private async resolveTagIds(
+    existingTagIds: string[],
+    newTagNames: string[],
+  ): Promise<string[]> {
+    const resolved = new Set<string>();
+
+    if (existingTagIds.length > 0) {
+      const found = await this.prisma.tag.findMany({
+        where: { id: { in: existingTagIds } },
+        select: { id: true },
+      });
+      for (const row of found) {
+        resolved.add(row.id);
+      }
+    }
+
+    const now = this.clock.now();
+    for (const rawName of newTagNames) {
+      const slug = slugify(rawName);
+      if (!slug) {
+        continue;
+      }
+      const tag = await this.prisma.tag.upsert({
+        where: { slug },
+        update: {},
+        create: {
+          name: rawName,
+          slug,
+          createdAt: now,
+          updatedAt: now,
+        },
+        select: { id: true },
+      });
+      resolved.add(tag.id);
+    }
+
+    return [...resolved];
+  }
+
+  private async generateUniqueCardSlug(
+    title: string,
+    excludeId?: string,
+  ): Promise<string> {
+    const base = slugify(title) || "profile-card";
+    let candidate = base;
+    let suffix = 2;
+
+    while (true) {
+      const existing = await this.prisma.profileCard.findUnique({
+        where: { slug: candidate },
+        select: { id: true },
+      });
+      if (!existing || existing.id === excludeId) {
+        return candidate;
+      }
+      candidate = `${base}-${suffix}`;
+      suffix += 1;
+    }
+  }
+
+  async createProfileCard(
+    input: CreateProfileCardInput,
+    previewImageBuffer: Buffer,
+  ): Promise<ProfileCardRecord> {
+    const parsed = createProfileCardSchema.parse(input);
+    const watermarked =
+      await this.watermarker.applyDiagonalWatermark(previewImageBuffer);
+
+    const key = `cards/${randomUUID()}.${watermarked.extension}`;
+    const stored = await this.storage.put({
+      key,
+      body: watermarked.buffer,
+      contentType: watermarked.contentType,
+    });
+
+    try {
+      const tagIds = await this.resolveTagIds(parsed.tagIds, parsed.newTagNames);
+      const slug = await this.generateUniqueCardSlug(parsed.title);
+      const now = this.clock.now();
+
+      const created = await this.prisma.profileCard.create({
+        data: {
+          slug,
+          title: parsed.title,
+          description: parsed.description,
+          priceUsdCents: parsed.priceUsdCents,
+          priceVnd: parsed.priceVnd,
+          previewImageKey: stored.key,
+          previewImageUrl: stored.publicUrl,
+          createdAt: now,
+          updatedAt: now,
+          tags: {
+            create: tagIds.map((tagId) => ({ tagId })),
+          },
+        },
+        include: {
+          tags: { include: { tag: true } },
+        },
+      });
+
+      return mapCard(created);
+    } catch (error) {
+      await this.storage.delete(stored.key).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async updateProfileCard(
+    id: string,
+    input: UpdateProfileCardInput,
+    replacementImageBuffer?: Buffer,
+  ): Promise<ProfileCardRecord> {
+    const parsed = updateProfileCardSchema.parse(input);
+    const existing = await this.prisma.profileCard.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new CatalogError("CARD_NOT_FOUND", "Profile Card not found.");
+    }
+
+    let nextImageKey = existing.previewImageKey;
+    let nextImageUrl = existing.previewImageUrl;
+    let newlyStoredKey: string | null = null;
+
+    if (replacementImageBuffer && replacementImageBuffer.byteLength > 0) {
+      const watermarked = await this.watermarker.applyDiagonalWatermark(
+        replacementImageBuffer,
+      );
+      const key = `cards/${randomUUID()}.${watermarked.extension}`;
+      const stored = await this.storage.put({
+        key,
+        body: watermarked.buffer,
+        contentType: watermarked.contentType,
+      });
+      nextImageKey = stored.key;
+      nextImageUrl = stored.publicUrl;
+      newlyStoredKey = stored.key;
+    }
+
+    try {
+      const tagIds = await this.resolveTagIds(parsed.tagIds, parsed.newTagNames);
+      const nextSlug =
+        existing.title === parsed.title
+          ? existing.slug
+          : await this.generateUniqueCardSlug(parsed.title, id);
+
+      const updated = await this.prisma.profileCard.update({
+        where: { id },
+        data: {
+          slug: nextSlug,
+          title: parsed.title,
+          description: parsed.description,
+          priceUsdCents: parsed.priceUsdCents,
+          priceVnd: parsed.priceVnd,
+          previewImageKey: nextImageKey,
+          previewImageUrl: nextImageUrl,
+          updatedAt: this.clock.now(),
+          tags: {
+            deleteMany: {},
+            create: tagIds.map((tagId) => ({ tagId })),
+          },
+        },
+        include: {
+          tags: { include: { tag: true } },
+        },
+      });
+
+      if (newlyStoredKey && existing.previewImageKey !== newlyStoredKey) {
+        await this.storage.delete(existing.previewImageKey).catch(() => undefined);
+      }
+
+      return mapCard(updated);
+    } catch (error) {
+      if (newlyStoredKey) {
+        await this.storage.delete(newlyStoredKey).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+
+  async archiveProfileCard(id: string): Promise<ProfileCardRecord> {
+    const existing = await this.prisma.profileCard.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new CatalogError("CARD_NOT_FOUND", "Profile Card not found.");
+    }
+
+    const now = this.clock.now();
+    const updated = await this.prisma.profileCard.update({
+      where: { id },
+      data: {
+        archivedAt: existing.archivedAt ?? now,
+        updatedAt: now,
+      },
+      include: {
+        tags: { include: { tag: true } },
+      },
+    });
+
+    return mapCard(updated);
+  }
+
+  async listPublicProfileCards(
+    query: CatalogQueryInput = {},
+  ): Promise<ProfileCardRecord[]> {
+    const parsed = catalogQuerySchema.parse(query);
+
+    const rows = await this.prisma.profileCard.findMany({
+      where: {
+        archivedAt: null,
+        ...(parsed.tagSlug
+          ? {
+              tags: {
+                some: {
+                  tag: {
+                    slug: parsed.tagSlug,
+                  },
+                },
+              },
+            }
+          : {}),
+        ...(parsed.q
+          ? {
+              OR: [
+                { title: { contains: parsed.q, mode: "insensitive" } },
+                { description: { contains: parsed.q, mode: "insensitive" } },
+                {
+                  tags: {
+                    some: {
+                      tag: {
+                        name: { contains: parsed.q, mode: "insensitive" },
+                      },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        tags: { include: { tag: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return rows.map(mapCard);
+  }
+
+  async getPublicProfileCardBySlug(
+    slug: string,
+  ): Promise<ProfileCardRecord | null> {
+    const row = await this.prisma.profileCard.findFirst({
+      where: {
+        slug,
+        archivedAt: null,
+      },
+      include: {
+        tags: { include: { tag: true } },
+      },
+    });
+
+    return row ? mapCard(row) : null;
+  }
+
+  async listSellerProfileCards(options?: {
+    includeArchived?: boolean;
+  }): Promise<ProfileCardRecord[]> {
+    const rows = await this.prisma.profileCard.findMany({
+      where: options?.includeArchived ? {} : { archivedAt: null },
+      include: {
+        tags: { include: { tag: true } },
+      },
+      orderBy: [{ archivedAt: "asc" }, { createdAt: "desc" }],
+    });
+
+    return rows.map(mapCard);
+  }
+}
