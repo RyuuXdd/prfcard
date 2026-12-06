@@ -4,7 +4,10 @@ import { nextCookies } from "better-auth/next-js";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getPrismaClient } from "@/infrastructure/db/prisma";
 import { systemClock, type Clock } from "@/shared/clock/clock";
-import type { SellerBootstrapCredentials } from "@/shared/env/env";
+import {
+  parseServerEnv,
+  type SellerBootstrapCredentials,
+} from "@/shared/env/env";
 import {
   SellerAuthService,
   type ActiveSession,
@@ -13,27 +16,15 @@ import {
 } from "./seller-auth.service";
 
 export interface CreateAuthOptions {
-  secret?: string;
-  baseURL?: string;
+  secret: string;
+  baseURL: string;
   enableNextCookies?: boolean;
 }
 
-export function createAuth(
-  prisma: PrismaClient,
-  options: CreateAuthOptions = {},
-) {
-  const secret =
-    options.secret ??
-    process.env["BETTER_AUTH_SECRET"] ??
-    "development-only-fallback-secret-must-override-in-env";
-  const baseURL =
-    options.baseURL ??
-    process.env["BETTER_AUTH_URL"] ??
-    "http://localhost:3000";
-
+export function createAuth(prisma: PrismaClient, options: CreateAuthOptions) {
   return betterAuth({
-    secret,
-    baseURL,
+    secret: options.secret,
+    baseURL: options.baseURL,
     database: prismaAdapter(prisma, {
       provider: "postgresql",
     }),
@@ -68,7 +59,10 @@ const globalForAuth = globalThis as unknown as {
 
 export function getAuth(): AppAuth {
   if (!globalForAuth.__prfcardAuth) {
+    const env = parseServerEnv(process.env);
     globalForAuth.__prfcardAuth = createAuth(getPrismaClient(), {
+      secret: env.BETTER_AUTH_SECRET,
+      baseURL: env.BETTER_AUTH_URL,
       enableNextCookies: true,
     });
   }
@@ -125,26 +119,37 @@ export async function bootstrapSellerAccount(
   credentials: SellerBootstrapCredentials,
 ): Promise<BootstrapSellerResult> {
   const email = credentials.email.trim().toLowerCase();
-  const existing = await prisma.user.findUnique({
-    where: { email },
+
+  const existingSeller = await prisma.user.findFirst({
+    where: { role: "SELLER" },
   });
 
-  if (existing) {
-    if (existing.role !== "SELLER") {
+  if (existingSeller) {
+    if (existingSeller.email !== email) {
       throw new Error(
-        `Cannot bootstrap Seller: account ${email} already exists with role ${existing.role}.`,
+        `Cannot bootstrap Seller: a sole Seller account (${existingSeller.email}) already exists.`,
       );
     }
 
     return {
       created: false,
       seller: {
-        id: existing.id,
-        email: existing.email,
-        name: existing.name,
+        id: existingSeller.id,
+        email: existingSeller.email,
+        name: existingSeller.name,
         role: "SELLER",
       },
     };
+  }
+
+  const existingByEmail = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (existingByEmail) {
+    throw new Error(
+      `Cannot bootstrap Seller: account ${email} already exists with role ${existingByEmail.role}.`,
+    );
   }
 
   const context = await auth.$context;

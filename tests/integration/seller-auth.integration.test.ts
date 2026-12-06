@@ -60,6 +60,16 @@ describe("Seller authentication & database-backed sessions (real PostgreSQL)", (
 
     const userCount = await db.prisma.user.count();
     expect(userCount).toBe(1);
+
+    await expect(
+      bootstrapSellerAccount(db.prisma, auth, {
+        email: "second-seller@prfcard.test",
+        password: "AnotherSellerPassword123!",
+        name: "Second Seller",
+      }),
+    ).rejects.toThrow(/sole Seller account/);
+
+    expect(await db.prisma.user.count()).toBe(1);
   });
 
   it("rejects public sign-up requests when public registration is disabled", async () => {

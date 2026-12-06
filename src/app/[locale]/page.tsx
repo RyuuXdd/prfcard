@@ -9,16 +9,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { GAME_SERVERS } from "@/shared/domain/game-server";
 import { getPublicDiscordContactUrl } from "@/shared/env/env";
-
-const GAME_SERVERS = [
-  "Asia",
-  "Global",
-  "Japan",
-  "Europe",
-  "Korea",
-  "Foundry",
-] as const;
 
 export default async function StorefrontHomePage({
   params,

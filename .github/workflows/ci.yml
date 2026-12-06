@@ -65,3 +65,12 @@ jobs:
 
       - name: Build Next.js application
         run: pnpm build
+
+      - name: Bootstrap Seller for E2E smoke test
+        run: pnpm seller:bootstrap
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E smoke tests
+        run: pnpm test:e2e

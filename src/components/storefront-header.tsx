@@ -3,7 +3,7 @@
 import { Globe, ShieldCheck, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
-import type { AppLocale } from "@/i18n/routing";
+import { routing, type AppLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 
 export function StorefrontHeader() {
@@ -47,7 +47,7 @@ export function StorefrontHeader() {
               className="mx-1.5 h-4 w-4 text-muted-foreground"
               aria-hidden="true"
             />
-            {(["en", "vi"] as const).map((code) => {
+            {routing.locales.map((code) => {
               const active = locale === code;
               return (
                 <button

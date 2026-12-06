@@ -23,17 +23,13 @@ export default async function SellerLoginPage({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  if (process.env["DATABASE_URL"]) {
-    try {
-      const requestHeaders = await headers();
-      const verified =
-        await createSellerAuthService().getAuthenticatedSeller(requestHeaders);
-      if (verified) {
-        redirect({ href: "/seller", locale });
-      }
-    } catch {
-      // Allow rendering the login form if no session exists yet.
-    }
+  const requestHeaders = await headers();
+  const verified =
+    await createSellerAuthService().getAuthenticatedSeller(requestHeaders);
+
+  if (verified) {
+    redirect({ href: "/seller", locale });
+    return null;
   }
 
   const t = await getTranslations("seller");

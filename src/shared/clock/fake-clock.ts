@@ -18,8 +18,4 @@ export class FakeClock implements Clock {
   advanceByMs(deltaMs: number): void {
     this.currentMs += deltaMs;
   }
-
-  advanceByMinutes(minutes: number): void {
-    this.advanceByMs(minutes * 60 * 1000);
-  }
 }
