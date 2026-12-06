@@ -1,0 +1,93 @@
+import { z } from "zod";
+import { gameServerSchema } from "@/shared/domain/game-server";
+import { entityIdSchema } from "@/shared/validation/id.schema";
+
+export const RESERVATION_TTL_MINUTES = 15;
+export const RESERVATION_TTL_MS = RESERVATION_TTL_MINUTES * 60 * 1000;
+
+export function sanitizeOrderNote(raw: string): string {
+  return raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .trim();
+}
+
+export const buyerIgnSchema = z
+  .string()
+  .trim()
+  .min(1, "Buyer IGN is required for every copy")
+  .max(60, "Buyer IGN must be 60 characters or fewer")
+  .transform((val) => sanitizeOrderNote(val))
+  .refine((val) => val.length > 0, {
+    message: "Buyer IGN is required for every copy",
+  });
+
+export const orderNotesSchema = z
+  .string()
+  .max(300, "Order note must be 300 characters or fewer")
+  .optional()
+  .default("")
+  .transform((val) => sanitizeOrderNote(val));
+
+export const checkoutItemSchema = z.object({
+  profileCardId: entityIdSchema,
+  gameServer: gameServerSchema,
+  buyerIgn: buyerIgnSchema,
+});
+
+export const guestCheckoutSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email("A valid email address is required"))
+    .transform((val) => val.toLowerCase()),
+  notes: orderNotesSchema,
+  items: z
+    .array(checkoutItemSchema)
+    .min(1, "Cart must contain at least one Profile Card")
+    .max(30, "An Order can contain at most 30 copies"),
+});
+
+export const trackingTokenSchema = z
+  .string()
+  .trim()
+  .min(16, "Invalid tracking token")
+  .max(128, "Invalid tracking token")
+  .regex(/^[a-fA-F0-9_-]+$/, "Invalid tracking token format");
+
+export type GuestCheckoutInput = z.input<typeof guestCheckoutSchema>;
+
+export interface VietQrBankConfig {
+  bankId: string;
+  accountNo: string;
+  accountName: string;
+}
+
+export interface VietQrPaymentInstructions {
+  paymentMethod: "VIETQR";
+  bankId: string;
+  accountNo: string;
+  accountName: string;
+  amountVnd: number;
+  transferContent: string;
+  qrImageUrl: string;
+}
+
+export function buildVietQrPaymentInstructions(
+  params: { orderCode: string; amountVnd: number },
+  bank: VietQrBankConfig,
+): VietQrPaymentInstructions {
+  const encodedInfo = encodeURIComponent(params.orderCode);
+  const encodedName = encodeURIComponent(bank.accountName);
+  const qrImageUrl = `https://img.vietqr.io/image/${encodeURIComponent(bank.bankId)}-${encodeURIComponent(bank.accountNo)}-compact2.png?amount=${params.amountVnd}&addInfo=${encodedInfo}&accountName=${encodedName}`;
+
+  return {
+    paymentMethod: "VIETQR",
+    bankId: bank.bankId,
+    accountNo: bank.accountNo,
+    accountName: bank.accountName,
+    amountVnd: params.amountVnd,
+    transferContent: params.orderCode,
+    qrImageUrl,
+  };
+}

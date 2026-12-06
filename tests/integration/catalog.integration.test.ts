@@ -31,6 +31,9 @@ describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermar
   });
 
   beforeEach(async () => {
+    await db.prisma.stockReservation.deleteMany();
+    await db.prisma.orderItem.deleteMany();
+    await db.prisma.order.deleteMany();
     await db.prisma.cardInstance.deleteMany();
     await db.prisma.holderAccount.deleteMany();
     await db.prisma.profileCardTag.deleteMany();

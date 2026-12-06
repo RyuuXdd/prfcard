@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, Chakra_Petch } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
+import { CartProvider } from "@/components/cart/cart-provider";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
@@ -53,7 +54,7 @@ export default async function LocaleLayout({
     >
       <body className="antialiased selection:bg-primary/40 selection:text-white">
         <NextIntlClientProvider messages={messages}>
-          {children}
+          <CartProvider>{children}</CartProvider>
         </NextIntlClientProvider>
       </body>
     </html>

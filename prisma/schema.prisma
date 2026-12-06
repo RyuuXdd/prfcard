@@ -21,6 +21,40 @@ enum GameServer {
   FOUNDRY
 }
 
+enum SalesChannel {
+  WEBSITE
+  DISCORD
+  OTHER
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  EXPIRED
+  CANCELLED
+  PAYMENT_REVIEW
+  PARTIALLY_FULFILLED
+  COMPLETED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum OrderItemStatus {
+  PENDING_PAYMENT
+  WAITING_FOR_GIFT
+  FRIEND_REQUEST_SENT
+  GIFTED
+  CANCELLED
+  REFUNDED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  SOLD
+  RELEASED
+  EXPIRED
+}
+
 model User {
   id            String    @id
   name          String
@@ -32,6 +66,7 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+  orders        Order[]
 
   @@map("user")
 }
@@ -108,6 +143,7 @@ model ProfileCard {
   updatedAt       DateTime         @updatedAt
   tags            ProfileCardTag[]
   cardInstances   CardInstance[]
+  orderItems      OrderItem[]
 
   @@index([archivedAt])
   @@map("profile_card")
@@ -133,26 +169,101 @@ model HolderAccount {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cardInstances CardInstance[]
+  orderItems    OrderItem[]
 
   @@index([gameServer, archivedAt])
   @@map("holder_account")
 }
 
 model CardInstance {
-  id              String        @id @default(cuid())
+  id              String             @id @default(cuid())
   profileCardId   String
   holderAccountId String
   gameServer      GameServer
   remainingGifts  Int
   lastRefilledAt  DateTime?
   archivedAt      DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  profileCard     ProfileCard   @relation(fields: [profileCardId], references: [id], onDelete: Cascade)
-  holderAccount   HolderAccount @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  profileCard     ProfileCard        @relation(fields: [profileCardId], references: [id], onDelete: Cascade)
+  holderAccount   HolderAccount      @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
+  orderItems      OrderItem[]
+  reservations    StockReservation[]
 
   @@unique([profileCardId, holderAccountId])
   @@index([profileCardId, gameServer, archivedAt])
   @@index([holderAccountId])
   @@map("card_instance")
+}
+
+model Order {
+  id            String             @id @default(cuid())
+  orderCode     String             @unique
+  trackingToken String             @unique
+  salesChannel  SalesChannel       @default(WEBSITE)
+  userId        String?
+  buyerEmail    String?
+  notes         String             @default("")
+  currency      String
+  totalAmount   Int
+  status        OrderStatus        @default(PENDING_PAYMENT)
+  paymentMethod String
+  expiresAt     DateTime
+  paidAt        DateTime?
+  cancelledAt   DateTime?
+  expiredAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  user          User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items         OrderItem[]
+  reservations  StockReservation[]
+
+  @@index([status, expiresAt])
+  @@index([buyerEmail])
+  @@index([userId])
+  @@map("order")
+}
+
+model OrderItem {
+  id                String            @id @default(cuid())
+  orderId           String
+  profileCardId     String
+  cardInstanceId    String
+  holderAccountId   String
+  gameServer        GameServer
+  cardTitleSnapshot String
+  unitPrice         Int
+  currency          String
+  buyerIgn          String
+  status            OrderItemStatus   @default(PENDING_PAYMENT)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  order             Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  profileCard       ProfileCard       @relation(fields: [profileCardId], references: [id], onDelete: Restrict)
+  cardInstance      CardInstance      @relation(fields: [cardInstanceId], references: [id], onDelete: Restrict)
+  holderAccount     HolderAccount     @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
+  reservation       StockReservation?
+
+  @@index([orderId])
+  @@index([cardInstanceId])
+  @@map("order_item")
+}
+
+model StockReservation {
+  id             String            @id @default(cuid())
+  orderId        String
+  orderItemId    String            @unique
+  cardInstanceId String
+  status         ReservationStatus @default(ACTIVE)
+  expiresAt      DateTime
+  releasedAt     DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  order          Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem      OrderItem         @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  cardInstance   CardInstance      @relation(fields: [cardInstanceId], references: [id], onDelete: Restrict)
+
+  @@index([cardInstanceId, status, expiresAt])
+  @@index([orderId])
+  @@map("stock_reservation")
 }

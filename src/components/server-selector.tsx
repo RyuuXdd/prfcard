@@ -1,8 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Check, Server } from "lucide-react";
+import { Check, Minus, Plus, Server, ShoppingBag } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useCartOptional } from "@/components/cart/cart-provider";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import {
   GAME_SERVERS,
@@ -12,18 +15,87 @@ import {
 } from "@/shared/domain/game-server";
 
 export interface ServerSelectorProps {
+  profileCardId?: string;
+  slug?: string;
+  title?: string;
+  previewImageUrl?: string;
+  priceVnd?: number;
+  priceUsdCents?: number;
   serverStock: ServerStockMap;
 }
 
-export function ServerSelector({ serverStock }: ServerSelectorProps) {
+export function ServerSelector({
+  profileCardId,
+  slug,
+  title,
+  previewImageUrl,
+  priceVnd,
+  priceUsdCents,
+  serverStock,
+}: ServerSelectorProps) {
   const t = useTranslations("catalog");
+  const cart = useCartOptional();
   const availableServers = getAvailableServers(serverStock);
   const [selectedServer, setSelectedServer] = React.useState<GameServer | null>(
     availableServers[0] ?? null,
   );
+  const [quantity, setQuantity] = React.useState(1);
+  const [justAdded, setJustAdded] = React.useState(false);
+
+  const maxStock = selectedServer ? serverStock[selectedServer] : 0;
+
+  React.useEffect(() => {
+    if (quantity > maxStock && maxStock > 0) {
+      setQuantity(maxStock);
+    } else if (maxStock > 0 && quantity < 1) {
+      setQuantity(1);
+    }
+  }, [maxStock, quantity]);
+
+  const canAddToCart =
+    Boolean(
+      cart &&
+        profileCardId &&
+        slug &&
+        title &&
+        previewImageUrl &&
+        priceVnd !== undefined &&
+        priceUsdCents !== undefined &&
+        selectedServer &&
+        maxStock > 0,
+    );
+
+  const handleAddToCart = () => {
+    if (
+      !cart ||
+      !profileCardId ||
+      !slug ||
+      !title ||
+      !previewImageUrl ||
+      priceVnd === undefined ||
+      priceUsdCents === undefined ||
+      !selectedServer ||
+      maxStock <= 0
+    ) {
+      return;
+    }
+
+    cart.addItem({
+      profileCardId,
+      slug,
+      title,
+      previewImageUrl,
+      gameServer: selectedServer,
+      priceVnd,
+      priceUsdCents,
+      quantity,
+      maxStock,
+    });
+    setJustAdded(true);
+  };
 
   return (
-    <div className="space-y-3" data-testid="detail-server-selector">
+    <div className="space-y-4" data-testid="detail-server-selector">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Server className="h-4 w-4 text-secondary" aria-hidden="true" />
@@ -63,6 +135,8 @@ export function ServerSelector({ serverStock }: ServerSelectorProps) {
               onClick={() => {
                 if (inStock) {
                   setSelectedServer(server);
+                  setQuantity(1);
+                  setJustAdded(false);
                 }
               }}
               className={cn(
@@ -77,7 +151,10 @@ export function ServerSelector({ serverStock }: ServerSelectorProps) {
               <span className="flex w-full items-center justify-between text-sm font-semibold">
                 <span>{server}</span>
                 {isSelected ? (
-                  <Check className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+                  <Check
+                    className="h-3.5 w-3.5 text-secondary"
+                    aria-hidden="true"
+                  />
                 ) : null}
               </span>
               <span className="mt-0.5 text-[11px] font-medium">
@@ -94,6 +171,76 @@ export function ServerSelector({ serverStock }: ServerSelectorProps) {
         <p className="text-xs font-medium text-muted-foreground">
           {t("noServerAvailable")}
         </p>
+      ) : canAddToCart ? (
+        <div className="space-y-3 border-t border-border/40 pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-foreground">
+              {t("quantityLabel")}
+            </span>
+            <div className="inline-flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={quantity <= 1}
+                aria-label="-"
+                data-testid="detail-qty-dec"
+                onClick={() => {
+                  setQuantity((q) => Math.max(1, q - 1));
+                  setJustAdded(false);
+                }}
+              >
+                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <span
+                className="min-w-8 text-center text-sm font-semibold tabular-nums"
+                data-testid="detail-qty-value"
+              >
+                {quantity}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={quantity >= maxStock}
+                aria-label="+"
+                data-testid="detail-qty-inc"
+                onClick={() => {
+                  setQuantity((q) => Math.min(maxStock, q + 1));
+                  setJustAdded(false);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              data-testid="add-to-cart-btn"
+              onClick={handleAddToCart}
+            >
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              <span>{justAdded ? t("addedToCart") : t("addToCart")}</span>
+            </Button>
+
+            {justAdded ? (
+              <Link
+                href="/cart"
+                data-testid="go-to-cart-link"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "default" }),
+                  "w-full",
+                )}
+              >
+                {t("viewCart")}
+              </Link>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </div>
   );

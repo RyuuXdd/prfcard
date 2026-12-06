@@ -8,6 +8,7 @@ import { CatalogError } from "@/modules/catalog/catalog.service";
 import { WatermarkError } from "@/modules/catalog/watermark.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
+import { OrderError } from "@/modules/orders/order.service";
 
 export function toHttpErrorResponse(error: unknown): NextResponse {
   if (error instanceof SellerAuthorizationError) {
@@ -38,6 +39,20 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
         : error.code === "HOLDER_ACCOUNT_NOT_FOUND" ||
             error.code === "PROFILE_CARD_NOT_FOUND" ||
             error.code === "CARD_INSTANCE_NOT_FOUND"
+          ? 404
+          : 400;
+    return NextResponse.json(
+      { code: error.code, error: error.message },
+      { status },
+    );
+  }
+
+  if (error instanceof OrderError) {
+    const status =
+      error.code === "OUT_OF_STOCK" || error.code === "ORDER_NOT_CANCELLABLE"
+        ? 409
+        : error.code === "ORDER_NOT_FOUND" ||
+            error.code === "PROFILE_CARD_NOT_FOUND"
           ? 404
           : 400;
     return NextResponse.json(

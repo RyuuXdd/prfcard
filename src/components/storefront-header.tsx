@@ -2,6 +2,7 @@
 
 import { Globe, ShieldCheck, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { CartButton } from "@/components/layout/cart-button";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,8 @@ export function StorefrontHeader() {
               );
             })}
           </div>
+
+          <CartButton />
 
           <Link
             href="/seller"

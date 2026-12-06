@@ -85,7 +85,15 @@ export default async function ProfileCardDetailPage({
               </CardHeader>
 
               <CardContent className="space-y-5 border-t border-border/50 pt-5">
-                <ServerSelector serverStock={card.serverStock} />
+                <ServerSelector
+                  profileCardId={card.id}
+                  slug={card.slug}
+                  title={card.title}
+                  previewImageUrl={card.previewImageUrl}
+                  priceVnd={card.priceVnd}
+                  priceUsdCents={card.priceUsdCents}
+                  serverStock={card.serverStock}
+                />
 
                 <div className="border-t border-border/50 pt-5">
                   <PriceDisplay

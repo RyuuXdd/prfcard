@@ -35,6 +35,9 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
   });
 
   beforeEach(async () => {
+    await db.prisma.stockReservation.deleteMany();
+    await db.prisma.orderItem.deleteMany();
+    await db.prisma.order.deleteMany();
     await db.prisma.cardInstance.deleteMany();
     await db.prisma.holderAccount.deleteMany();
     await db.prisma.profileCardTag.deleteMany();
