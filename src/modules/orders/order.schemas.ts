@@ -5,11 +5,15 @@ import { entityIdSchema } from "@/shared/validation/id.schema";
 export const RESERVATION_TTL_MINUTES = 15;
 export const RESERVATION_TTL_MS = RESERVATION_TTL_MINUTES * 60 * 1000;
 
-export function sanitizeOrderNote(raw: string): string {
-  return raw
-    .replace(/<[^>]*>/g, "")
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-    .trim();
+export function sanitizePlainText(raw: string): string {
+  let cleaned = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+  let previous: string;
+  do {
+    previous = cleaned;
+    cleaned = cleaned.replace(/<[^<>]*>/g, "");
+  } while (cleaned !== previous);
+  // Strip any remaining unclosed angle brackets (e.g. `<img src=x onerror=...`)
+  return cleaned.replace(/[<>]/g, "").trim();
 }
 
 export const buyerIgnSchema = z
@@ -17,7 +21,7 @@ export const buyerIgnSchema = z
   .trim()
   .min(1, "Buyer IGN is required for every copy")
   .max(60, "Buyer IGN must be 60 characters or fewer")
-  .transform((val) => sanitizeOrderNote(val))
+  .transform((val) => sanitizePlainText(val))
   .refine((val) => val.length > 0, {
     message: "Buyer IGN is required for every copy",
   });
@@ -27,7 +31,7 @@ export const orderNotesSchema = z
   .max(300, "Order note must be 300 characters or fewer")
   .optional()
   .default("")
-  .transform((val) => sanitizeOrderNote(val));
+  .transform((val) => sanitizePlainText(val));
 
 export const checkoutItemSchema = z.object({
   profileCardId: entityIdSchema,

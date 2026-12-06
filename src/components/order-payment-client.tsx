@@ -27,6 +27,13 @@ export interface SerializedPublicOrder
   createdAt: string;
 }
 
+function formatRemainingCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
 export function OrderPaymentClient({
   initialOrder,
 }: {
@@ -34,8 +41,46 @@ export function OrderPaymentClient({
 }) {
   const t = useTranslations("order");
   const [order, setOrder] = React.useState<SerializedPublicOrder>(initialOrder);
+  const [remainingMs, setRemainingMs] = React.useState<number | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const refreshOrder = React.useCallback(async () => {
+    try {
+      const response = await fetch(`/api/orders/${order.trackingToken}`, {
+        cache: "no-store",
+      });
+      if (response.ok) {
+        const data = (await response.json()) as { order: SerializedPublicOrder };
+        setOrder(data.order);
+      }
+    } catch {
+      // Ignore transient polling failures; next user action or reload will sync.
+    }
+  }, [order.trackingToken]);
+
+  React.useEffect(() => {
+    if (order.status !== "PENDING_PAYMENT") {
+      setRemainingMs(null);
+      return;
+    }
+
+    const expiresAtMs = new Date(order.expiresAt).getTime();
+    let syncedExpiry = false;
+
+    const tick = () => {
+      const left = expiresAtMs - Date.now();
+      setRemainingMs(Math.max(0, left));
+      if (left <= 0 && !syncedExpiry) {
+        syncedExpiry = true;
+        void refreshOrder();
+      }
+    };
+
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [order.status, order.expiresAt, refreshOrder]);
 
   const handleCancel = async () => {
     setError(null);
@@ -51,6 +96,9 @@ export function OrderPaymentClient({
         const body = (await response.json().catch(() => ({}))) as {
           error?: string;
         };
+        if (response.status === 409) {
+          await refreshOrder();
+        }
         setError(body.error ?? t("cancelFailed"));
         return;
       }
@@ -148,14 +196,25 @@ export function OrderPaymentClient({
             </div>
 
             <div className="space-y-3 text-sm md:col-span-7">
-              <div className="flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs text-foreground">
-                <Clock className="h-4 w-4 text-secondary" aria-hidden="true" />
-                <span>
-                  {t("expiresAtLabel")}:{" "}
-                  <strong className="tabular-nums">
-                    {new Date(order.expiresAt).toLocaleString()}
-                  </strong>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs text-foreground">
+                <span className="inline-flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-secondary" aria-hidden="true" />
+                  <span>
+                    {t("expiresAtLabel")}:{" "}
+                    <strong className="tabular-nums">
+                      {new Date(order.expiresAt).toLocaleString()}
+                    </strong>
+                  </span>
                 </span>
+                {remainingMs !== null ? (
+                  <span
+                    className="font-mono font-bold text-secondary tabular-nums"
+                    data-testid="reservation-countdown"
+                  >
+                    {t("timeRemainingLabel")}:{" "}
+                    {formatRemainingCountdown(remainingMs)}
+                  </span>
+                ) : null}
               </div>
 
               <dl className="grid grid-cols-2 gap-y-2.5 rounded-xl border border-border/60 bg-background/50 p-4">

@@ -13,6 +13,10 @@ import {
 } from "@/infrastructure/db/game-server.mapper";
 import type { Clock } from "@/shared/clock/clock";
 import type { GameServer } from "@/shared/domain/game-server";
+import {
+  activeStockReservationWhere,
+  computeUnreservedGifts,
+} from "@/shared/domain/stock-reservation";
 import type { EmailPort } from "@/shared/ports/email.port";
 import {
   buildVietQrPaymentInstructions,
@@ -173,16 +177,26 @@ export class OrderService {
   async expireOverdueOrders(
     tx?: Prisma.TransactionClient,
   ): Promise<number> {
-    const client = tx ?? this.prisma;
+    if (tx) {
+      return this.expireOverdueOrdersInTx(tx);
+    }
+    return this.prisma.$transaction((innerTx) =>
+      this.expireOverdueOrdersInTx(innerTx),
+    );
+  }
+
+  private async expireOverdueOrdersInTx(
+    tx: Prisma.TransactionClient,
+  ): Promise<number> {
     const now = this.clock.now();
 
-    const overdueOrders = await client.order.findMany({
-      where: {
-        status: "PENDING_PAYMENT",
-        expiresAt: { lte: now },
-      },
-      select: { id: true },
-    });
+    const overdueOrders = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "order"
+      WHERE "status" = 'PENDING_PAYMENT'
+        AND "expiresAt" <= ${now}
+      FOR UPDATE SKIP LOCKED
+    `;
 
     if (overdueOrders.length === 0) {
       return 0;
@@ -190,7 +204,7 @@ export class OrderService {
 
     const orderIds = overdueOrders.map((o) => o.id);
 
-    await client.stockReservation.updateMany({
+    await tx.stockReservation.updateMany({
       where: {
         orderId: { in: orderIds },
         status: "ACTIVE",
@@ -202,7 +216,7 @@ export class OrderService {
       },
     });
 
-    const updated = await client.order.updateMany({
+    const updated = await tx.order.updateMany({
       where: {
         id: { in: orderIds },
         status: "PENDING_PAYMENT",
@@ -219,7 +233,6 @@ export class OrderService {
 
   async createWebsiteGuestOrder(
     input: GuestCheckoutInput,
-    options?: { userId?: string | null },
   ): Promise<PublicOrderRecord> {
     const parsed = guestCheckoutSchema.parse(input);
     const now = this.clock.now();
@@ -276,8 +289,7 @@ export class OrderService {
           by: ["cardInstanceId"],
           where: {
             cardInstanceId: { in: lockedIds },
-            status: "ACTIVE",
-            expiresAt: { gt: now },
+            ...activeStockReservationWhere(now),
           },
           _count: { _all: true },
         });
@@ -286,12 +298,12 @@ export class OrderService {
         }
       }
 
-      // Compute mutable in-transaction available slots per locked CardInstance
+      // Compute mutable in-transaction unreserved gifts per locked CardInstance
       const availablePool = lockedInstances.map((inst) => ({
         ...inst,
-        available: Math.max(
-          0,
-          inst.remainingGifts - (activeReservationCounts.get(inst.id) ?? 0),
+        available: computeUnreservedGifts(
+          inst.remainingGifts,
+          activeReservationCounts.get(inst.id) ?? 0,
         ),
       }));
 
@@ -309,10 +321,10 @@ export class OrderService {
         const card = cardMap.get(item.profileCardId)!;
         const prismaServer = toPrismaGameServer(item.gameServer);
         const match = availablePool.find(
-          (slot) =>
-            slot.profileCardId === item.profileCardId &&
-            slot.gameServer === prismaServer &&
-            slot.available > 0,
+          (candidate) =>
+            candidate.profileCardId === item.profileCardId &&
+            candidate.gameServer === prismaServer &&
+            candidate.available > 0,
         );
 
         if (!match) {
@@ -346,7 +358,7 @@ export class OrderService {
           orderCode,
           trackingToken,
           salesChannel: "WEBSITE",
-          userId: options?.userId ?? null,
+          userId: null,
           buyerEmail: parsed.email,
           notes: parsed.notes,
           currency: "VND",
@@ -412,7 +424,12 @@ export class OrderService {
           `Track your order here: ${trackingUrl}`,
         ].join("\n"),
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        console.warn(
+          "[orders] Failed to send Order Tracking Link email:",
+          error,
+        );
+      });
 
     return mapPublicOrder(createdOrder, this.config.vietqr);
   }

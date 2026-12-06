@@ -15,16 +15,16 @@ export interface CartEntry {
   maxStock: number;
 }
 
-export interface AddCartItemInput {
-  profileCardId: string;
-  slug: string;
-  title: string;
-  previewImageUrl: string;
-  gameServer: GameServer;
-  priceVnd: number;
-  priceUsdCents: number;
-  quantity: number;
-  maxStock: number;
+export type AddCartItemInput = CartEntry;
+
+function isSameCartLine(
+  entry: CartEntry,
+  profileCardId: string,
+  gameServer: GameServer,
+): boolean {
+  return (
+    entry.profileCardId === profileCardId && entry.gameServer === gameServer
+  );
 }
 
 interface CartContextValue {
@@ -83,10 +83,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
 
     setEntries((prev) => {
-      const index = prev.findIndex(
-        (entry) =>
-          entry.profileCardId === item.profileCardId &&
-          entry.gameServer === item.gameServer,
+      const index = prev.findIndex((entry) =>
+        isSameCartLine(entry, item.profileCardId, item.gameServer),
       );
       if (index === -1) {
         return [
@@ -114,17 +112,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setEntries((prev) => {
         if (quantity <= 0) {
           return prev.filter(
-            (entry) =>
-              !(
-                entry.profileCardId === profileCardId &&
-                entry.gameServer === gameServer
-              ),
+            (entry) => !isSameCartLine(entry, profileCardId, gameServer),
           );
         }
 
         return prev.map((entry) =>
-          entry.profileCardId === profileCardId &&
-          entry.gameServer === gameServer
+          isSameCartLine(entry, profileCardId, gameServer)
             ? {
                 ...entry,
                 quantity: Math.min(Math.max(1, quantity), entry.maxStock),
@@ -140,11 +133,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     (profileCardId: string, gameServer: GameServer) => {
       setEntries((prev) =>
         prev.filter(
-          (entry) =>
-            !(
-              entry.profileCardId === profileCardId &&
-              entry.gameServer === gameServer
-            ),
+          (entry) => !isSameCartLine(entry, profileCardId, gameServer),
         ),
       );
     },

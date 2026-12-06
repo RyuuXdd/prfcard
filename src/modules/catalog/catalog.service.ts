@@ -13,6 +13,10 @@ import {
   matchGameServersInQuery,
   type ServerStockMap,
 } from "@/shared/domain/game-server";
+import {
+  activeStockReservationWhere,
+  computeUnreservedGifts,
+} from "@/shared/domain/stock-reservation";
 import type {
   ObjectStoragePort,
   StoredObjectMeta,
@@ -111,7 +115,10 @@ function buildServerStock(
   for (const instance of instances) {
     const server = fromPrismaGameServer(instance.gameServer);
     const reservedCount = instance.reservations?.length ?? 0;
-    const unreserved = Math.max(0, instance.remainingGifts - reservedCount);
+    const unreserved = computeUnreservedGifts(
+      instance.remainingGifts,
+      reservedCount,
+    );
     stock[server] += unreserved;
   }
   return stock;
@@ -153,10 +160,7 @@ function buildCardInclude(now: Date) {
         gameServer: true,
         remainingGifts: true,
         reservations: {
-          where: {
-            status: "ACTIVE" as const,
-            expiresAt: { gt: now },
-          },
+          where: activeStockReservationWhere(now),
           select: { id: true },
         },
       },

@@ -14,25 +14,21 @@ import {
   type ServerStockMap,
 } from "@/shared/domain/game-server";
 
+export interface ServerSelectorCardInfo {
+  id: string;
+  slug: string;
+  title: string;
+  previewImageUrl: string;
+  priceVnd: number;
+  priceUsdCents: number;
+}
+
 export interface ServerSelectorProps {
-  profileCardId?: string;
-  slug?: string;
-  title?: string;
-  previewImageUrl?: string;
-  priceVnd?: number;
-  priceUsdCents?: number;
+  card?: ServerSelectorCardInfo;
   serverStock: ServerStockMap;
 }
 
-export function ServerSelector({
-  profileCardId,
-  slug,
-  title,
-  previewImageUrl,
-  priceVnd,
-  priceUsdCents,
-  serverStock,
-}: ServerSelectorProps) {
+export function ServerSelector({ card, serverStock }: ServerSelectorProps) {
   const t = useTranslations("catalog");
   const cart = useCartOptional();
   const availableServers = getAvailableServers(serverStock);
@@ -52,42 +48,21 @@ export function ServerSelector({
     }
   }, [maxStock, quantity]);
 
-  const canAddToCart =
-    Boolean(
-      cart &&
-        profileCardId &&
-        slug &&
-        title &&
-        previewImageUrl &&
-        priceVnd !== undefined &&
-        priceUsdCents !== undefined &&
-        selectedServer &&
-        maxStock > 0,
-    );
+  const canAddToCart = Boolean(cart && card && selectedServer && maxStock > 0);
 
   const handleAddToCart = () => {
-    if (
-      !cart ||
-      !profileCardId ||
-      !slug ||
-      !title ||
-      !previewImageUrl ||
-      priceVnd === undefined ||
-      priceUsdCents === undefined ||
-      !selectedServer ||
-      maxStock <= 0
-    ) {
+    if (!cart || !card || !selectedServer || maxStock <= 0) {
       return;
     }
 
     cart.addItem({
-      profileCardId,
-      slug,
-      title,
-      previewImageUrl,
+      profileCardId: card.id,
+      slug: card.slug,
+      title: card.title,
+      previewImageUrl: card.previewImageUrl,
       gameServer: selectedServer,
-      priceVnd,
-      priceUsdCents,
+      priceVnd: card.priceVnd,
+      priceUsdCents: card.priceUsdCents,
       quantity,
       maxStock,
     });

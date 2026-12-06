@@ -4,7 +4,7 @@ export class ConsoleEmailAdapter implements EmailPort {
   async send(message: EmailMessage): Promise<void> {
     if (process.env["NODE_ENV"] !== "test") {
       console.info(
-        `[prfcard:email] To=${message.to} Subject="${message.subject}"`,
+        `[prfcard:email] To=${message.to} Subject="${message.subject}"\n${message.text}`,
       );
     }
   }

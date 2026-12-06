@@ -10,6 +10,7 @@ import {
 import { FakeClock } from "@/shared/clock/fake-clock";
 import { InMemoryStorageFake } from "@/shared/ports/storage.port";
 import { createTestDb } from "./helpers/test-db";
+import { resetStorefrontTables } from "./helpers/reset-db";
 
 async function makePng(): Promise<Buffer> {
   return sharp({
@@ -35,14 +36,7 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
   });
 
   beforeEach(async () => {
-    await db.prisma.stockReservation.deleteMany();
-    await db.prisma.orderItem.deleteMany();
-    await db.prisma.order.deleteMany();
-    await db.prisma.cardInstance.deleteMany();
-    await db.prisma.holderAccount.deleteMany();
-    await db.prisma.profileCardTag.deleteMany();
-    await db.prisma.profileCard.deleteMany();
-    await db.prisma.tag.deleteMany();
+    await resetStorefrontTables(db.prisma);
 
     clock = new FakeClock(new Date("2026-12-06T15:00:00.000Z"));
     catalog = new CatalogService(

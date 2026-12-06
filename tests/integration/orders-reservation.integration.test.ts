@@ -9,6 +9,7 @@ import { FakeClock } from "@/shared/clock/fake-clock";
 import { InMemoryEmailFake } from "@/shared/ports/email.port";
 import { InMemoryStorageFake } from "@/shared/ports/storage.port";
 import { createTestDb } from "./helpers/test-db";
+import { resetStorefrontTables } from "./helpers/reset-db";
 
 async function makePng(): Promise<Buffer> {
   return sharp({
@@ -36,14 +37,7 @@ describe("Orders & Atomic 15-Minute Stock Reservations (real PostgreSQL)", () =>
   });
 
   beforeEach(async () => {
-    await db.prisma.stockReservation.deleteMany();
-    await db.prisma.orderItem.deleteMany();
-    await db.prisma.order.deleteMany();
-    await db.prisma.cardInstance.deleteMany();
-    await db.prisma.holderAccount.deleteMany();
-    await db.prisma.profileCardTag.deleteMany();
-    await db.prisma.profileCard.deleteMany();
-    await db.prisma.tag.deleteMany();
+    await resetStorefrontTables(db.prisma);
 
     clock = new FakeClock(new Date("2026-12-06T18:00:00.000Z"));
     emailFake = new InMemoryEmailFake(clock);

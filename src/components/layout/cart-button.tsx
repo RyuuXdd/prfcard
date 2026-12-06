@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
-export function CartButton({ count }: { count?: number }) {
+export function CartButton() {
   const t = useTranslations("header");
   const cart = useCartOptional();
   const [mounted, setMounted] = React.useState(false);
@@ -17,8 +17,7 @@ export function CartButton({ count }: { count?: number }) {
     setMounted(true);
   }, []);
 
-  const resolvedCount = count ?? cart?.totalCopies ?? 0;
-  const displayCount = mounted ? resolvedCount : 0;
+  const displayCount = mounted ? (cart?.totalCopies ?? 0) : 0;
 
   return (
     <Link

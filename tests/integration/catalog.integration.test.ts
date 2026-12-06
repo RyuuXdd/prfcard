@@ -6,6 +6,7 @@ import { WatermarkService } from "@/modules/catalog/watermark.service";
 import { FakeClock } from "@/shared/clock/fake-clock";
 import { InMemoryStorageFake } from "@/shared/ports/storage.port";
 import { createTestDb } from "./helpers/test-db";
+import { resetStorefrontTables } from "./helpers/reset-db";
 
 async function makePng(r: number, g: number, b: number): Promise<Buffer> {
   return sharp({
@@ -31,14 +32,7 @@ describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermar
   });
 
   beforeEach(async () => {
-    await db.prisma.stockReservation.deleteMany();
-    await db.prisma.orderItem.deleteMany();
-    await db.prisma.order.deleteMany();
-    await db.prisma.cardInstance.deleteMany();
-    await db.prisma.holderAccount.deleteMany();
-    await db.prisma.profileCardTag.deleteMany();
-    await db.prisma.profileCard.deleteMany();
-    await db.prisma.tag.deleteMany();
+    await resetStorefrontTables(db.prisma);
 
     storage = new InMemoryStorageFake("/api/media");
     clock = new FakeClock(new Date("2026-12-06T12:00:00.000Z"));

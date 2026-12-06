@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildVietQrPaymentInstructions,
   guestCheckoutSchema,
-  sanitizeOrderNote,
+  sanitizePlainText,
 } from "@/modules/orders/order.schemas";
 
 describe("Order checkout validation, sanitization, and VietQR instructions", () => {
@@ -72,10 +72,18 @@ describe("Order checkout validation, sanitization, and VietQR instructions", () 
     ).toThrow();
   });
 
-  it("sanitizes unsafe HTML tags and control characters from notes", () => {
-    expect(sanitizeOrderNote("<script>alert(1)</script> Hello\u0000!")).toBe(
+  it("sanitizes unsafe, nested, and unclosed HTML tags and control characters from notes and Buyer IGNs", () => {
+    expect(sanitizePlainText("<script>alert(1)</script> Hello\u0000!")).toBe(
       "alert(1) Hello!",
     );
+    expect(
+      sanitizePlainText("<scr<script>ipt>alert(1)</scr</script>ipt> safe"),
+    ).toBe("alert(1) safe");
+    expect(sanitizePlainText("<img src=x onerror=alert(1)")).toBe(
+      "img src=x onerror=alert(1)",
+    );
+    expect(sanitizePlainText("<img src=x onerror=alert(1)")).not.toContain("<");
+    expect(sanitizePlainText("<b>IGN</b><script>")).not.toMatch(/[<>]/);
   });
 
   it("builds VietQR payment instructions with exact VND amount and order code memo", () => {

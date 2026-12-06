@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { toHttpErrorResponse } from "@/infrastructure/http/catalog-http";
+import { toHttpErrorResponse } from "@/infrastructure/http/http-error";
 import { createOrderService } from "@/modules/orders/order.factory";
 
 export async function POST(
