@@ -25,16 +25,24 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PriceDisplay } from "@/components/price-display";
+import { SellerInventoryManager } from "@/components/seller-inventory-manager";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
   ProfileCardRecord,
   TagRecord,
 } from "@/modules/catalog/catalog.service";
+import type {
+  CardInstanceRecord,
+  HolderAccountRecord,
+} from "@/modules/inventory/inventory.service";
+import { getAvailableServers } from "@/shared/domain/game-server";
 
 export interface SellerCatalogManagerProps {
   initialCards: ProfileCardRecord[];
   initialTags: TagRecord[];
+  initialHolderAccounts: HolderAccountRecord[];
+  initialCardInstances: CardInstanceRecord[];
 }
 
 async function readResponseError(
@@ -48,11 +56,15 @@ async function readResponseError(
 export function SellerCatalogManager({
   initialCards,
   initialTags,
+  initialHolderAccounts,
+  initialCardInstances,
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
 
-  const [activeTab, setActiveTab] = React.useState<"cards" | "tags">("cards");
+  const [activeTab, setActiveTab] = React.useState<"cards" | "tags" | "inventory">(
+    "cards",
+  );
   const [cards, setCards] = React.useState<ProfileCardRecord[]>(initialCards);
   const [tags, setTags] = React.useState<TagRecord[]>(initialTags);
   const [error, setError] = React.useState<string | null>(null);
@@ -252,7 +264,7 @@ export function SellerCatalogManager({
         aria-label={t("tabs.ariaLabel")}
         className="inline-flex rounded-xl border border-border/70 bg-card/70 p-1"
       >
-        {(["cards", "tags"] as const).map((tab) => (
+        {(["cards", "inventory", "tags"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -270,7 +282,11 @@ export function SellerCatalogManager({
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {tab === "cards" ? t("tabs.cards") : t("tabs.tags")}
+            {tab === "cards"
+              ? t("tabs.cards")
+              : tab === "inventory"
+                ? t("tabs.inventory")
+                : t("tabs.tags")}
           </button>
         ))}
       </div>
@@ -288,7 +304,14 @@ export function SellerCatalogManager({
         </div>
       ) : null}
 
-      {activeTab === "tags" ? (
+      {activeTab === "inventory" ? (
+        <SellerInventoryManager
+          cards={cards}
+          initialHolderAccounts={initialHolderAccounts}
+          initialCardInstances={initialCardInstances}
+          onInventoryChanged={refreshData}
+        />
+      ) : activeTab === "tags" ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("tags.title")}</CardTitle>
@@ -585,6 +608,17 @@ export function SellerCatalogManager({
                               ? t("cards.statusArchived")
                               : t("cards.statusActive")}
                           </Badge>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {getAvailableServers(card.serverStock).map((srv) => (
+                            <Badge
+                              key={srv}
+                              variant="default"
+                              className="px-2 py-0.5 text-[11px]"
+                            >
+                              {srv} ({card.serverStock[srv]})
+                            </Badge>
+                          ))}
                         </div>
                         {card.tags.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5 pt-1">

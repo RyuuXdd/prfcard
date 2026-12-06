@@ -15,6 +15,7 @@ import {
 import { redirect } from "@/i18n/navigation";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
+import { createInventoryService } from "@/modules/inventory/inventory.factory";
 
 export const dynamic = "force-dynamic";
 
@@ -36,9 +37,12 @@ export default async function SellerBackofficePage({
   }
 
   const catalog = createCatalogService();
-  const [cards, tags] = await Promise.all([
+  const inventory = createInventoryService();
+  const [cards, tags, holderAccounts, cardInstances] = await Promise.all([
     catalog.listSellerProfileCards({ includeArchived: true }),
     catalog.listTags(),
+    inventory.listHolderAccounts({ includeArchived: true }),
+    inventory.listCardInstances({ includeArchived: true }),
   ]);
 
   const t = await getTranslations("seller");
@@ -86,7 +90,12 @@ export default async function SellerBackofficePage({
           </CardContent>
         </Card>
 
-        <SellerCatalogManager initialCards={cards} initialTags={tags} />
+        <SellerCatalogManager
+          initialCards={cards}
+          initialTags={tags}
+          initialHolderAccounts={holderAccounts}
+          initialCardInstances={cardInstances}
+        />
       </main>
     </div>
   );

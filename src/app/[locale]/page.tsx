@@ -22,7 +22,7 @@ export default async function StorefrontHomePage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ q?: string; tag?: string }>;
+  searchParams: Promise<{ q?: string; tag?: string; server?: string }>;
 }) {
   const { locale } = await params;
   const resolvedSearch = await searchParams;
@@ -36,16 +36,22 @@ export default async function StorefrontHomePage({
     typeof resolvedSearch.tag === "string"
       ? resolvedSearch.tag.trim().slice(0, 60)
       : "";
+  const rawServer =
+    typeof resolvedSearch.server === "string"
+      ? resolvedSearch.server.trim().slice(0, 20)
+      : "";
   const parsedQuery = catalogQuerySchema.safeParse({
     q: rawQ,
     tagSlug: rawTag,
+    server: rawServer,
   });
   const q = parsedQuery.success ? (parsedQuery.data.q ?? "") : "";
   const tagSlug = parsedQuery.success ? (parsedQuery.data.tagSlug ?? "") : "";
+  const server = parsedQuery.success ? (parsedQuery.data.server ?? "") : "";
 
   const catalog = createCatalogService();
   const [cards, tags] = await Promise.all([
-    catalog.listPublicProfileCards({ q, tagSlug }),
+    catalog.listPublicProfileCards({ q, tagSlug, server: server || undefined }),
     catalog.listTags(),
   ]);
 
@@ -93,6 +99,7 @@ export default async function StorefrontHomePage({
           tags={tags}
           initialQuery={q}
           initialTagSlug={tagSlug}
+          initialServer={server}
         />
 
         <Card className="border-accent/40">

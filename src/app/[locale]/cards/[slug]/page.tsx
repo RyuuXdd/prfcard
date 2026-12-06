@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink, MessageSquare } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { PriceDisplay } from "@/components/price-display";
+import { ServerSelector } from "@/components/server-selector";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -84,13 +85,17 @@ export default async function ProfileCardDetailPage({
               </CardHeader>
 
               <CardContent className="space-y-5 border-t border-border/50 pt-5">
-                <PriceDisplay
-                  priceUsdCents={card.priceUsdCents}
-                  priceVnd={card.priceVnd}
-                  internationalLabel={t("internationalLabel")}
-                  vietqrLabel={t("vietqrLabel")}
-                  size="lg"
-                />
+                <ServerSelector serverStock={card.serverStock} />
+
+                <div className="border-t border-border/50 pt-5">
+                  <PriceDisplay
+                    priceUsdCents={card.priceUsdCents}
+                    priceVnd={card.priceVnd}
+                    internationalLabel={t("internationalLabel")}
+                    vietqrLabel={t("vietqrLabel")}
+                    size="lg"
+                  />
+                </div>
 
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {t("pricingNote")}

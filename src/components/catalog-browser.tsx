@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Search, Tag as TagIcon, X } from "lucide-react";
+import { Search, Server, Tag as TagIcon, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,18 @@ import type {
   ProfileCardRecord,
   TagRecord,
 } from "@/modules/catalog/catalog.service";
+import {
+  GAME_SERVERS,
+  getAvailableServers,
+  type GameServer,
+} from "@/shared/domain/game-server";
 
 export interface CatalogBrowserProps {
   cards: ProfileCardRecord[];
   tags: TagRecord[];
   initialQuery: string;
   initialTagSlug: string;
+  initialServer: GameServer | "";
 }
 
 export function CatalogBrowser({
@@ -27,6 +33,7 @@ export function CatalogBrowser({
   tags,
   initialQuery,
   initialTagSlug,
+  initialServer,
 }: CatalogBrowserProps) {
   const t = useTranslations("catalog");
   const router = useRouter();
@@ -36,7 +43,11 @@ export function CatalogBrowser({
     setQuery(initialQuery);
   }, [initialQuery]);
 
-  const navigateWithFilters = (nextQuery: string, nextTagSlug: string) => {
+  const navigateWithFilters = (
+    nextQuery: string,
+    nextTagSlug: string,
+    nextServer: GameServer | "",
+  ) => {
     const params = new URLSearchParams();
     if (nextQuery.trim().length > 0) {
       params.set("q", nextQuery.trim());
@@ -44,16 +55,22 @@ export function CatalogBrowser({
     if (nextTagSlug.trim().length > 0) {
       params.set("tag", nextTagSlug.trim());
     }
+    if (nextServer.length > 0) {
+      params.set("server", nextServer);
+    }
     const qs = params.toString();
     router.push(qs ? `/?${qs}` : "/");
   };
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    navigateWithFilters(query, initialTagSlug);
+    navigateWithFilters(query, initialTagSlug, initialServer);
   };
 
-  const hasFilters = initialQuery.length > 0 || initialTagSlug.length > 0;
+  const hasFilters =
+    initialQuery.length > 0 ||
+    initialTagSlug.length > 0 ||
+    initialServer.length > 0;
 
   return (
     <section className="space-y-6" aria-labelledby="catalog-heading">
@@ -94,71 +111,126 @@ export function CatalogBrowser({
         </form>
       </div>
 
-      {tags.length > 0 || hasFilters ? (
+      <div className="space-y-3">
         <div
           className="flex flex-wrap items-center gap-2"
           role="group"
-          aria-label={t("tagsLabel")}
+          aria-label={t("serversFilterLabel")}
         >
-          {tags.length > 0 ? (
-            <>
+          <button
+            type="button"
+            onClick={() => navigateWithFilters(query, initialTagSlug, "")}
+            aria-pressed={initialServer === ""}
+            data-testid="server-filter-all"
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              initialServer === ""
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Server className="h-3 w-3" aria-hidden="true" />
+            <span>{t("allServers")}</span>
+          </button>
+
+          {GAME_SERVERS.map((server) => {
+            const active = initialServer === server;
+            return (
               <button
+                key={server}
                 type="button"
-                onClick={() => navigateWithFilters(query, "")}
-                aria-pressed={initialTagSlug === ""}
-                data-testid="tag-filter-all"
+                onClick={() =>
+                  navigateWithFilters(
+                    query,
+                    initialTagSlug,
+                    active ? "" : server,
+                  )
+                }
+                aria-pressed={active}
+                data-testid={`server-filter-${server.toLowerCase()}`}
                 className={cn(
                   "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  initialTagSlug === ""
+                  active
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
                 )}
               >
-                {t("allTags")}
+                <span>{server}</span>
               </button>
-
-              {tags.map((tag) => {
-                const active = initialTagSlug === tag.slug;
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    onClick={() =>
-                      navigateWithFilters(query, active ? "" : tag.slug)
-                    }
-                    aria-pressed={active}
-                    data-testid={`tag-filter-${tag.slug}`}
-                    className={cn(
-                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <TagIcon className="h-3 w-3" aria-hidden="true" />
-                    <span>{tag.name}</span>
-                  </button>
-                );
-              })}
-            </>
-          ) : null}
-
-          {hasFilters ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                navigateWithFilters("", "");
-              }}
-              data-testid="catalog-clear-filters"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("clearFilters")}</span>
-            </button>
-          ) : null}
+            );
+          })}
         </div>
-      ) : null}
+
+        {tags.length > 0 || hasFilters ? (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label={t("tagsLabel")}
+          >
+            {tags.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigateWithFilters(query, "", initialServer)}
+                  aria-pressed={initialTagSlug === ""}
+                  data-testid="tag-filter-all"
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    initialTagSlug === ""
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {t("allTags")}
+                </button>
+
+                {tags.map((tag) => {
+                  const active = initialTagSlug === tag.slug;
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() =>
+                        navigateWithFilters(
+                          query,
+                          active ? "" : tag.slug,
+                          initialServer,
+                        )
+                      }
+                      aria-pressed={active}
+                      data-testid={`tag-filter-${tag.slug}`}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <TagIcon className="h-3 w-3" aria-hidden="true" />
+                      <span>{tag.name}</span>
+                    </button>
+                  );
+                })}
+              </>
+            ) : null}
+
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  navigateWithFilters("", "", "");
+                }}
+                data-testid="catalog-clear-filters"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t("clearFilters")}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       {cards.length === 0 ? (
         <Card>
@@ -176,53 +248,82 @@ export function CatalogBrowser({
           className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
           data-testid="catalog-grid"
         >
-          {cards.map((card) => (
-            <Link
-              key={card.id}
-              href={`/cards/${card.slug}`}
-              data-testid={`catalog-card-${card.slug}`}
-              className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <Card className="flex h-full flex-col overflow-hidden transition-colors duration-200 group-hover:border-primary/80">
-                <div className="relative aspect-[16/9] w-full overflow-hidden bg-background/60">
-                  <img
-                    src={card.previewImageUrl}
-                    alt={card.title}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                  />
-                </div>
+          {cards.map((card) => {
+            const availableServers = getAvailableServers(card.serverStock);
+            return (
+              <Link
+                key={card.id}
+                href={`/cards/${card.slug}`}
+                data-testid={`catalog-card-${card.slug}`}
+                className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                <Card className="flex h-full flex-col overflow-hidden transition-colors duration-200 group-hover:border-primary/80">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-background/60">
+                    <img
+                      src={card.previewImageUrl}
+                      alt={card.title}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                  </div>
 
-                <CardHeader className="flex-1 pb-3">
-                  <CardTitle className="line-clamp-1 text-lg group-hover:text-secondary">
-                    {card.title}
-                  </CardTitle>
+                  <CardHeader className="flex-1 space-y-2.5 pb-3">
+                    <CardTitle className="line-clamp-1 text-lg group-hover:text-secondary">
+                      {card.title}
+                    </CardTitle>
 
-                  {card.tags.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {card.tags.map((tag) => (
+                    <div
+                      className="flex flex-wrap gap-1.5"
+                      aria-label={t("availableServersLabel")}
+                      data-testid={`card-servers-${card.slug}`}
+                    >
+                      {availableServers.length > 0 ? (
+                        availableServers.map((server) => (
+                          <Badge
+                            key={server}
+                            variant="default"
+                            data-testid={`card-server-badge-${card.slug}-${server.toLowerCase()}`}
+                            className="px-2 py-0.5 text-[11px]"
+                          >
+                            {server} ({card.serverStock[server]})
+                          </Badge>
+                        ))
+                      ) : (
                         <Badge
-                          key={tag.id}
                           variant="outline"
-                          className="px-2 py-0.5 text-[11px]"
+                          className="px-2 py-0.5 text-[11px] opacity-70"
                         >
-                          {tag.name}
+                          {t("outOfStock")}
                         </Badge>
-                      ))}
+                      )}
                     </div>
-                  ) : null}
-                </CardHeader>
 
-                <CardContent className="border-t border-border/40 pt-4">
-                  <PriceDisplay
-                    priceUsdCents={card.priceUsdCents}
-                    priceVnd={card.priceVnd}
-                    internationalLabel={t("internationalLabel")}
-                    vietqrLabel={t("vietqrLabel")}
-                  />
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+                    {card.tags.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {card.tags.map((tag) => (
+                          <Badge
+                            key={tag.id}
+                            variant="outline"
+                            className="px-2 py-0.5 text-[11px]"
+                          >
+                            {tag.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                  </CardHeader>
+
+                  <CardContent className="border-t border-border/40 pt-4">
+                    <PriceDisplay
+                      priceUsdCents={card.priceUsdCents}
+                      priceVnd={card.priceVnd}
+                      internationalLabel={t("internationalLabel")}
+                      vietqrLabel={t("vietqrLabel")}
+                    />
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
       )}
     </section>

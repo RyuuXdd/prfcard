@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeGameServer } from "@/shared/domain/game-server";
 
 export function slugify(raw: string): string {
   return raw
@@ -102,6 +103,15 @@ export const catalogQuerySchema = z.object({
     .max(60)
     .optional()
     .transform((v) => (v && v.length > 0 ? slugify(v) : undefined)),
+  server: z
+    .string()
+    .trim()
+    .max(20)
+    .optional()
+    .transform((v) => {
+      if (!v || v.length === 0) return undefined;
+      return normalizeGameServer(v) ?? undefined;
+    }),
 });
 
 export type CreateTagInput = z.input<typeof createTagSchema>;

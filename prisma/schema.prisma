@@ -12,6 +12,15 @@ enum UserRole {
   BUYER
 }
 
+enum GameServer {
+  ASIA
+  GLOBAL
+  JAPAN
+  EUROPE
+  KOREA
+  FOUNDRY
+}
+
 model User {
   id            String    @id
   name          String
@@ -98,6 +107,7 @@ model ProfileCard {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   tags            ProfileCardTag[]
+  cardInstances   CardInstance[]
 
   @@index([archivedAt])
   @@map("profile_card")
@@ -112,4 +122,37 @@ model ProfileCardTag {
   @@id([profileCardId, tagId])
   @@index([tagId])
   @@map("profile_card_tag")
+}
+
+model HolderAccount {
+  id            String         @id @default(cuid())
+  gameServer    GameServer
+  inGameName    String
+  notes         String         @default("")
+  archivedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  cardInstances CardInstance[]
+
+  @@index([gameServer, archivedAt])
+  @@map("holder_account")
+}
+
+model CardInstance {
+  id              String        @id @default(cuid())
+  profileCardId   String
+  holderAccountId String
+  gameServer      GameServer
+  remainingGifts  Int
+  lastRefilledAt  DateTime?
+  archivedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  profileCard     ProfileCard   @relation(fields: [profileCardId], references: [id], onDelete: Cascade)
+  holderAccount   HolderAccount @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([profileCardId, holderAccountId])
+  @@index([profileCardId, gameServer, archivedAt])
+  @@index([holderAccountId])
+  @@map("card_instance")
 }

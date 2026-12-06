@@ -8,6 +8,7 @@ export async function GET(request: Request) {
     const cards = await createCatalogService().listPublicProfileCards({
       q: searchParams.get("q") ?? undefined,
       tagSlug: searchParams.get("tag") ?? undefined,
+      server: searchParams.get("server") ?? undefined,
     });
     return NextResponse.json({ cards });
   } catch (error) {
