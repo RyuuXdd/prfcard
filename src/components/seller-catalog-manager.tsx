@@ -26,6 +26,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PriceDisplay } from "@/components/price-display";
 import { SellerInventoryManager } from "@/components/seller-inventory-manager";
+import {
+  SellerPaymentReviewManager,
+  type SerializedPaymentReviewOrder,
+} from "@/components/seller-payment-review-manager";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
@@ -43,6 +47,7 @@ export interface SellerCatalogManagerProps {
   initialTags: TagRecord[];
   initialHolderAccounts: HolderAccountRecord[];
   initialCardInstances: CardInstanceRecord[];
+  initialPaymentReviewOrders: SerializedPaymentReviewOrder[];
 }
 
 async function readResponseError(
@@ -58,13 +63,14 @@ export function SellerCatalogManager({
   initialTags,
   initialHolderAccounts,
   initialCardInstances,
+  initialPaymentReviewOrders,
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
 
-  const [activeTab, setActiveTab] = React.useState<"cards" | "tags" | "inventory">(
-    "cards",
-  );
+  const [activeTab, setActiveTab] = React.useState<
+    "cards" | "inventory" | "paymentReview" | "tags"
+  >("cards");
   const [cards, setCards] = React.useState<ProfileCardRecord[]>(initialCards);
   const [tags, setTags] = React.useState<TagRecord[]>(initialTags);
   const [holderAccounts, setHolderAccounts] = React.useState<
@@ -72,6 +78,9 @@ export function SellerCatalogManager({
   >(initialHolderAccounts);
   const [cardInstances, setCardInstances] =
     React.useState<CardInstanceRecord[]>(initialCardInstances);
+  const [paymentReviewOrders, setPaymentReviewOrders] = React.useState<
+    SerializedPaymentReviewOrder[]
+  >(initialPaymentReviewOrders);
   const [error, setError] = React.useState<string | null>(null);
 
   // Tag CRUD state
@@ -92,12 +101,16 @@ export function SellerCatalogManager({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const refreshData = async () => {
-    const [cardsRes, tagsRes, holdersRes, instancesRes] = await Promise.all([
-      fetch("/api/seller/cards", { credentials: "include" }),
-      fetch("/api/seller/tags", { credentials: "include" }),
-      fetch("/api/seller/holder-accounts", { credentials: "include" }),
-      fetch("/api/seller/card-instances", { credentials: "include" }),
-    ]);
+    const [cardsRes, tagsRes, holdersRes, instancesRes, reviewsRes] =
+      await Promise.all([
+        fetch("/api/seller/cards", { credentials: "include" }),
+        fetch("/api/seller/tags", { credentials: "include" }),
+        fetch("/api/seller/holder-accounts", { credentials: "include" }),
+        fetch("/api/seller/card-instances", { credentials: "include" }),
+        fetch("/api/seller/payment-reviews?includeResolved=true", {
+          credentials: "include",
+        }),
+      ]);
     if (cardsRes.ok) {
       const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
       setCards(data.cards);
@@ -117,6 +130,12 @@ export function SellerCatalogManager({
         cardInstances: CardInstanceRecord[];
       };
       setCardInstances(data.cardInstances);
+    }
+    if (reviewsRes.ok) {
+      const data = (await reviewsRes.json()) as {
+        orders: SerializedPaymentReviewOrder[];
+      };
+      setPaymentReviewOrders(data.orders);
     }
   };
 
@@ -283,31 +302,42 @@ export function SellerCatalogManager({
         aria-label={t("tabs.ariaLabel")}
         className="inline-flex rounded-xl border border-border/70 bg-card/70 p-1"
       >
-        {(["cards", "inventory", "tags"] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab}
-            data-testid={`seller-tab-${tab}`}
-            onClick={() => {
-              setActiveTab(tab);
-              setError(null);
-            }}
-            className={cn(
-              "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              activeTab === tab
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab === "cards"
-              ? t("tabs.cards")
-              : tab === "inventory"
-                ? t("tabs.inventory")
-                : t("tabs.tags")}
-          </button>
-        ))}
+        {(["cards", "inventory", "paymentReview", "tags"] as const).map(
+          (tab) => {
+            const pendingReviewCount = paymentReviewOrders.filter(
+              (order) => order.status === "PAYMENT_REVIEW",
+            ).length;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                data-testid={`seller-tab-${tab}`}
+                onClick={() => {
+                  setActiveTab(tab);
+                  setError(null);
+                }}
+                className={cn(
+                  "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  activeTab === tab
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {tab === "cards"
+                  ? t("tabs.cards")
+                  : tab === "inventory"
+                    ? t("tabs.inventory")
+                    : tab === "paymentReview"
+                      ? pendingReviewCount > 0
+                        ? `${t("tabs.paymentReview")} (${pendingReviewCount})`
+                        : t("tabs.paymentReview")
+                      : t("tabs.tags")}
+              </button>
+            );
+          },
+        )}
       </div>
 
       {error ? (
@@ -329,6 +359,11 @@ export function SellerCatalogManager({
           holderAccounts={holderAccounts}
           cardInstances={cardInstances}
           onInventoryChanged={refreshData}
+        />
+      ) : activeTab === "paymentReview" ? (
+        <SellerPaymentReviewManager
+          orders={paymentReviewOrders}
+          onResolved={refreshData}
         />
       ) : activeTab === "tags" ? (
         <Card>

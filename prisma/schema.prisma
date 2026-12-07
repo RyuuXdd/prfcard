@@ -55,6 +55,25 @@ enum ReservationStatus {
   EXPIRED
 }
 
+enum PaymentReviewReason {
+  LATE_TRANSFER
+  AMOUNT_MISMATCH
+  STOCK_CONFLICT
+  ORDER_CANCELLED
+}
+
+enum PaymentReconciliationOutcome {
+  PAID_ON_TIME
+  AUTO_RECOVERED
+  PAYMENT_REVIEW
+  UNMATCHED
+}
+
+enum PaymentReviewResolution {
+  APPROVED_PAID
+  ROUTED_TO_REFUND
+}
+
 model User {
   id            String    @id
   name          String
@@ -197,26 +216,31 @@ model CardInstance {
 }
 
 model Order {
-  id            String             @id @default(cuid())
-  orderCode     String             @unique
-  trackingToken String             @unique
-  salesChannel  SalesChannel       @default(WEBSITE)
-  userId        String?
-  buyerEmail    String?
-  notes         String             @default("")
-  currency      String
-  totalAmount   Int
-  status        OrderStatus        @default(PENDING_PAYMENT)
-  paymentMethod String
-  expiresAt     DateTime
-  paidAt        DateTime?
-  cancelledAt   DateTime?
-  expiredAt     DateTime?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  user          User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  items         OrderItem[]
-  reservations  StockReservation[]
+  id                           String                   @id @default(cuid())
+  orderCode                    String                   @unique
+  trackingToken                String                   @unique
+  salesChannel                 SalesChannel             @default(WEBSITE)
+  userId                       String?
+  buyerEmail                   String?
+  notes                        String                   @default("")
+  currency                     String
+  totalAmount                  Int
+  status                       OrderStatus              @default(PENDING_PAYMENT)
+  paymentMethod                String
+  expiresAt                    DateTime
+  paidAt                       DateTime?
+  cancelledAt                  DateTime?
+  expiredAt                    DateTime?
+  paymentReviewReason          PaymentReviewReason?
+  paymentReviewResolution      PaymentReviewResolution?
+  paymentReviewResolutionNotes String?
+  paymentReviewResolvedAt      DateTime?
+  createdAt                    DateTime                 @default(now())
+  updatedAt                    DateTime                 @updatedAt
+  user                         User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items                        OrderItem[]
+  reservations                 StockReservation[]
+  paymentTransactions          PaymentTransaction[]
 
   @@index([status, expiresAt])
   @@index([buyerEmail])
@@ -266,4 +290,25 @@ model StockReservation {
   @@index([cardInstanceId, status, expiresAt])
   @@index([orderId])
   @@map("stock_reservation")
+}
+
+model PaymentTransaction {
+  id                  String                       @id @default(cuid())
+  uniqueTransactionId String                       @unique
+  orderId             String?
+  matchedOrderCode    String?
+  amountVnd           Int
+  transferContent     String
+  transactionDate     DateTime
+  bankAccountNo       String?
+  outcome             PaymentReconciliationOutcome
+  reviewReason        PaymentReviewReason?
+  rawPayload          Json?
+  receivedAt          DateTime                     @default(now())
+  createdAt           DateTime                     @default(now())
+  order               Order?                       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([receivedAt])
+  @@map("payment_transaction")
 }

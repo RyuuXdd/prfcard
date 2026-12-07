@@ -66,3 +66,10 @@ export function getPublicDiscordContactUrl(
   const parsed = z.url().safeParse(raw);
   return parsed.success ? parsed.data : "https://discord.com";
 }
+
+export function getVietQrWebhookSecret(
+  source: Record<string, string | undefined> = process.env,
+): string | null {
+  const raw = source["VIETQR_WEBHOOK_SECRET"]?.trim();
+  return raw && raw.length >= 16 ? raw : null;
+}

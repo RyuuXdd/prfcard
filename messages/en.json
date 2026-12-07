@@ -127,7 +127,9 @@
     "cancelling": "Cancelling...",
     "cancelFailed": "Unable to cancel this Order.",
     "expiredNotice": "The 15-minute Stock Reservation has expired and the reserved copies were released.",
-    "cancelledNotice": "This Order was cancelled and its Stock Reservations have been released."
+    "cancelledNotice": "This Order was cancelled and its Stock Reservations have been released.",
+    "paymentReviewNotice": "Your transfer was received and flagged for Seller Payment Review. Holder Account IGNs remain hidden until the Seller confirms allocation or issues a refund.",
+    "paidNotice": "Payment confirmed! Your Order is now Paid and queued for In-Game Gift."
   },
   "seller": {
     "loginTitle": "Seller Sign In",
@@ -150,7 +152,8 @@
       "ariaLabel": "Seller Backoffice sections",
       "cards": "Profile Cards",
       "tags": "Tags",
-      "inventory": "Holders & Stock"
+      "inventory": "Holders & Stock",
+      "paymentReview": "Payment Review"
     },
     "errors": {
       "saveCard": "Failed to save Profile Card.",
@@ -185,6 +188,40 @@
       "updateStockButton": "Update",
       "refillButton": "Refill (3)",
       "emptyInstances": "No Card Instances configured yet."
+    },
+    "paymentReview": {
+      "title": "Payment Review Queue",
+      "subtitle": "Inspect flagged VietQR transfers (late transfers, amount mismatches, or post-expiry stock conflicts). Allocate stock to mark Paid (after a Refill if needed) or route to refund.",
+      "empty": "No Orders currently require Payment Review.",
+      "expectedLabel": "Expected",
+      "receivedLabel": "Received",
+      "discrepancyLabel": "Discrepancy",
+      "expiresAtLabel": "Reservation expired at",
+      "transactionsTitle": "Verified Bank Transfers",
+      "transactionDateLabel": "Transfer time",
+      "itemsTitle": "Order Items & Current Server Stock",
+      "buyerIgnLabel": "Buyer IGN",
+      "availableStockLabel": "Available Server Stock: {count}",
+      "stockReady": "Stock ready",
+      "stockNeedsRefill": "Refill needed",
+      "resolutionNotesLabel": "Resolution Notes (optional)",
+      "resolutionNotesPlaceholder": "e.g. Approved after Asia Refill or Refund ref...",
+      "approvePaidButton": "Approve & Allocate to Paid",
+      "routeRefundButton": "Route to Refund",
+      "processing": "Processing...",
+      "approveFailed": "Unable to approve Order. Check Server Stock or perform a Refill first.",
+      "refundFailed": "Unable to route Order to refund.",
+      "resolvedTitle": "Recently Resolved Payment Reviews",
+      "reasons": {
+        "LATE_TRANSFER": "Late Transfer",
+        "AMOUNT_MISMATCH": "Amount Mismatch",
+        "STOCK_CONFLICT": "Stock Conflict",
+        "ORDER_CANCELLED": "Order Cancelled"
+      },
+      "resolutions": {
+        "APPROVED_PAID": "Approved → Paid",
+        "ROUTED_TO_REFUND": "Routed to Refund"
+      }
     },
     "tags": {
       "title": "Tag Manager",

@@ -176,6 +176,22 @@ export function OrderPaymentClient({
         </Card>
       ) : null}
 
+      {order.status === "PAYMENT_REVIEW" ? (
+        <Card data-testid="payment-review-notice">
+          <CardContent className="pt-6 text-sm text-muted-foreground">
+            {t("paymentReviewNotice")}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {order.status === "PAID" ? (
+        <Card data-testid="paid-order-notice">
+          <CardContent className="pt-6 text-sm text-foreground">
+            {t("paidNotice")}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {order.status === "PENDING_PAYMENT" && order.paymentInstructions ? (
         <Card data-testid="vietqr-payment-card">
           <CardHeader>

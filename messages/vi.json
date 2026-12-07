@@ -127,7 +127,9 @@
     "cancelling": "Đang hủy...",
     "cancelFailed": "Không thể hủy đơn hàng này.",
     "expiredNotice": "Thời gian giữ chỗ 15 phút đã hết và tồn kho đã được giải phóng.",
-    "cancelledNotice": "Đơn hàng này đã bị hủy và tồn kho đã được giải phóng."
+    "cancelledNotice": "Đơn hàng này đã bị hủy và tồn kho đã được giải phóng.",
+    "paymentReviewNotice": "Giao dịch chuyển khoản đã được ghi nhận và chuyển sang Payment Review để Seller kiểm tra. IGN Holder Account vẫn được ẩn cho đến khi đơn được xác nhận.",
+    "paidNotice": "Thanh toán đã được xác nhận! Đơn hàng đang ở trạng thái Đã thanh toán và chờ tặng In-Game Gift."
   },
   "seller": {
     "loginTitle": "Đăng nhập Seller",
@@ -150,7 +152,8 @@
       "ariaLabel": "Các khu vực quản trị Seller",
       "cards": "Profile Cards",
       "tags": "Tags",
-      "inventory": "Holder & Server Stock"
+      "inventory": "Holder & Server Stock",
+      "paymentReview": "Payment Review"
     },
     "errors": {
       "saveCard": "Không thể lưu Profile Card.",
@@ -185,6 +188,40 @@
       "updateStockButton": "Cập nhật",
       "refillButton": "Refill (3)",
       "emptyInstances": "Chưa có Card Instance nào."
+    },
+    "paymentReview": {
+      "title": "Hàng đợi Payment Review",
+      "subtitle": "Kiểm tra các giao dịch VietQR cần đối soát (chuyển khoản trễ, sai số tiền hoặc hết tồn kho sau khi hết hạn giữ chỗ). Có thể duyệt phân bổ sang Đã thanh toán (sau khi Refill nếu cần) hoặc chuyển hoàn tiền.",
+      "empty": "Hiện không có đơn hàng nào cần Payment Review.",
+      "expectedLabel": "Cần thanh toán",
+      "receivedLabel": "Đã nhận",
+      "discrepancyLabel": "Chênh lệch",
+      "expiresAtLabel": "Hạn giữ chỗ",
+      "transactionsTitle": "Giao dịch ngân hàng đã xác thực",
+      "transactionDateLabel": "Thời gian chuyển",
+      "itemsTitle": "Mục đơn hàng & Server Stock hiện tại",
+      "buyerIgnLabel": "Buyer IGN",
+      "availableStockLabel": "Server Stock khả dụng: {count}",
+      "stockReady": "Đủ tồn kho",
+      "stockNeedsRefill": "Cần Refill",
+      "resolutionNotesLabel": "Ghi chú xử lý (tùy chọn)",
+      "resolutionNotesPlaceholder": "vd: Đã duyệt sau khi Refill Asia hoặc mã hoàn tiền...",
+      "approvePaidButton": "Duyệt & Phân bổ (Đã thanh toán)",
+      "routeRefundButton": "Chuyển hoàn tiền",
+      "processing": "Đang xử lý...",
+      "approveFailed": "Không thể duyệt đơn. Vui lòng kiểm tra Server Stock hoặc Refill trước.",
+      "refundFailed": "Không thể chuyển đơn sang hoàn tiền.",
+      "resolvedTitle": "Payment Review đã xử lý gần đây",
+      "reasons": {
+        "LATE_TRANSFER": "Chuyển khoản trễ",
+        "AMOUNT_MISMATCH": "Sai số tiền",
+        "STOCK_CONFLICT": "Xung đột tồn kho",
+        "ORDER_CANCELLED": "Đơn đã hủy"
+      },
+      "resolutions": {
+        "APPROVED_PAID": "Đã duyệt → Đã thanh toán",
+        "ROUTED_TO_REFUND": "Đã chuyển hoàn tiền"
+      }
     },
     "tags": {
       "title": "Quản lý Tag",

@@ -16,6 +16,7 @@ import { redirect } from "@/i18n/navigation";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
 import { createInventoryService } from "@/modules/inventory/inventory.factory";
+import { createPaymentService } from "@/modules/payments/payment.factory";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +39,30 @@ export default async function SellerBackofficePage({
 
   const catalog = createCatalogService();
   const inventory = createInventoryService();
-  const [cards, tags, holderAccounts, cardInstances] = await Promise.all([
-    catalog.listSellerProfileCards({ includeArchived: true }),
-    catalog.listTags(),
-    inventory.listHolderAccounts({ includeArchived: true }),
-    inventory.listCardInstances({ includeArchived: true }),
-  ]);
+  const payments = createPaymentService();
+  const [cards, tags, holderAccounts, cardInstances, paymentReviewOrders] =
+    await Promise.all([
+      catalog.listSellerProfileCards({ includeArchived: true }),
+      catalog.listTags(),
+      inventory.listHolderAccounts({ includeArchived: true }),
+      inventory.listCardInstances({ includeArchived: true }),
+      payments.listPaymentReviewOrders({ includeResolved: true }),
+    ]);
+
+  const serializedReviews = paymentReviewOrders.map((order) => ({
+    ...order,
+    expiresAt: order.expiresAt.toISOString(),
+    paidAt: order.paidAt ? order.paidAt.toISOString() : null,
+    createdAt: order.createdAt.toISOString(),
+    paymentReviewResolvedAt: order.paymentReviewResolvedAt
+      ? order.paymentReviewResolvedAt.toISOString()
+      : null,
+    transactions: order.transactions.map((tx) => ({
+      ...tx,
+      transactionDate: tx.transactionDate.toISOString(),
+      receivedAt: tx.receivedAt.toISOString(),
+    })),
+  }));
 
   const t = await getTranslations("seller");
 
@@ -95,6 +114,7 @@ export default async function SellerBackofficePage({
           initialTags={tags}
           initialHolderAccounts={holderAccounts}
           initialCardInstances={cardInstances}
+          initialPaymentReviewOrders={serializedReviews}
         />
       </main>
     </div>

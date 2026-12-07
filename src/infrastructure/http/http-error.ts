@@ -5,6 +5,7 @@ import { WatermarkError } from "@/modules/catalog/watermark.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
 import { OrderError } from "@/modules/orders/order.service";
+import { PaymentError } from "@/modules/payments/payment.service";
 
 export function toHttpErrorResponse(error: unknown): NextResponse {
   if (error instanceof SellerAuthorizationError) {
@@ -51,6 +52,22 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
             error.code === "PROFILE_CARD_NOT_FOUND"
           ? 404
           : 400;
+    return NextResponse.json(
+      { code: error.code, error: error.message },
+      { status },
+    );
+  }
+
+  if (error instanceof PaymentError) {
+    const status =
+      error.code === "INVALID_WEBHOOK_SIGNATURE"
+        ? 401
+        : error.code === "ORDER_NOT_FOUND"
+          ? 404
+          : error.code === "ORDER_NOT_IN_PAYMENT_REVIEW" ||
+              error.code === "OUT_OF_STOCK"
+            ? 409
+            : 400;
     return NextResponse.json(
       { code: error.code, error: error.message },
       { status },
