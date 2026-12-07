@@ -1,5 +1,6 @@
 import type {
   GameServer as PrismaGameServer,
+  OrderItemStatus,
   OrderStatus,
   PaymentReconciliationOutcome,
   PaymentReviewReason,
@@ -72,7 +73,7 @@ export interface PaymentReviewItemRecord {
   unitPrice: number;
   currency: string;
   buyerIgn: string;
-  status: string;
+  status: OrderItemStatus;
   availableServerStock: number;
 }
 
@@ -112,6 +113,28 @@ interface OrderItemAllocationTarget {
   holderAccountId: string;
   gameServer: PrismaGameServer;
   cardTitleSnapshot: string;
+}
+
+interface ParsedWebhookPayload {
+  transactionId: string;
+  amountVnd: number;
+  transferContent: string;
+  transactionDate: Date;
+  bankAccountNo: string | undefined;
+}
+
+type PrismaOrderWithReviewRelations = Prisma.OrderGetPayload<{
+  include: {
+    items: true;
+    paymentTransactions: true;
+  };
+}>;
+
+function cardServerKey(
+  profileCardId: string,
+  gameServer: PrismaGameServer,
+): string {
+  return `${profileCardId}::${gameServer}`;
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -157,6 +180,104 @@ export class PaymentService {
     private readonly clock: Clock,
     private readonly orderService: OrderService,
   ) {}
+
+  private async findDuplicateResult(
+    client: PrismaClient | Prisma.TransactionClient,
+    uniqueTransactionId: string,
+  ): Promise<WebhookReconciliationResult | null> {
+    const existingTx = await client.paymentTransaction.findUnique({
+      where: { uniqueTransactionId },
+      include: {
+        order: {
+          select: { id: true, orderCode: true, status: true },
+        },
+      },
+    });
+
+    if (!existingTx) {
+      return null;
+    }
+
+    return {
+      duplicate: true,
+      outcome: existingTx.outcome,
+      reviewReason: existingTx.reviewReason,
+      orderId: existingTx.order?.id ?? existingTx.orderId,
+      orderCode: existingTx.order?.orderCode ?? existingTx.matchedOrderCode,
+      orderStatus: existingTx.order?.status ?? null,
+      transaction: mapTransactionRecord(existingTx),
+    };
+  }
+
+  private async recordUnmatchedTransaction(
+    tx: Prisma.TransactionClient,
+    parsed: ParsedWebhookPayload,
+    matchedOrderCode: string | null,
+    rawPayloadJson: Prisma.InputJsonValue,
+    now: Date,
+  ): Promise<WebhookReconciliationResult> {
+    const unmatched = await tx.paymentTransaction.create({
+      data: {
+        uniqueTransactionId: parsed.transactionId,
+        orderId: null,
+        matchedOrderCode,
+        amountVnd: parsed.amountVnd,
+        transferContent: parsed.transferContent,
+        transactionDate: parsed.transactionDate,
+        bankAccountNo: parsed.bankAccountNo ?? null,
+        outcome: "UNMATCHED",
+        reviewReason: null,
+        rawPayload: rawPayloadJson,
+        receivedAt: now,
+        createdAt: now,
+      },
+    });
+
+    return {
+      duplicate: false,
+      outcome: "UNMATCHED",
+      reviewReason: null,
+      orderId: null,
+      orderCode: matchedOrderCode,
+      orderStatus: null,
+      transaction: mapTransactionRecord(unmatched),
+    };
+  }
+
+  private async releaseActiveReservations(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    now: Date,
+  ): Promise<void> {
+    await tx.stockReservation.updateMany({
+      where: { orderId, status: "ACTIVE" },
+      data: {
+        status: "RELEASED",
+        releasedAt: now,
+        updatedAt: now,
+      },
+    });
+  }
+
+  private async flagOrderForPaymentReview(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    reason: PaymentReviewReason,
+    now: Date,
+    releaseReservations: boolean,
+  ): Promise<void> {
+    if (releaseReservations) {
+      await this.releaseActiveReservations(tx, orderId, now);
+    }
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        status: "PAYMENT_REVIEW",
+        paymentReviewReason: reason,
+        updatedAt: now,
+      },
+    });
+  }
 
   private async acquireAndConsumeCardInstances(
     tx: Prisma.TransactionClient,
@@ -298,6 +419,163 @@ export class PaymentService {
     return { acquired: true };
   }
 
+  private async lockPaymentReviewOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "order"
+      WHERE "id" = ${orderId}
+      FOR UPDATE
+    `;
+
+    if (locked.length === 0) {
+      throw new PaymentError("ORDER_NOT_FOUND", "Order not found.");
+    }
+
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: {
+        items: { orderBy: { createdAt: "asc" } },
+      },
+    });
+
+    if (order.status !== "PAYMENT_REVIEW") {
+      throw new PaymentError(
+        "ORDER_NOT_IN_PAYMENT_REVIEW",
+        `Order ${order.orderCode} is not in Payment Review (current status: ${order.status}).`,
+      );
+    }
+
+    return order;
+  }
+
+  private async hydratePaymentReviewOrders(
+    orders: PrismaOrderWithReviewRelations[],
+    now: Date,
+  ): Promise<PaymentReviewOrderRecord[]> {
+    const cardIds = [
+      ...new Set(
+        orders.flatMap((order) => order.items.map((item) => item.profileCardId)),
+      ),
+    ];
+
+    const availableStockByKey = new Map<string, number>();
+
+    if (cardIds.length > 0) {
+      const instances = await this.prisma.cardInstance.findMany({
+        where: {
+          profileCardId: { in: cardIds },
+          archivedAt: null,
+          holderAccount: { archivedAt: null },
+          profileCard: { archivedAt: null },
+        },
+        select: {
+          profileCardId: true,
+          gameServer: true,
+          remainingGifts: true,
+          reservations: {
+            where: activeStockReservationWhere(now),
+            select: { id: true },
+          },
+        },
+      });
+
+      for (const inst of instances) {
+        const key = cardServerKey(inst.profileCardId, inst.gameServer);
+        const unreserved = computeUnreservedGifts(
+          inst.remainingGifts,
+          inst.reservations.length,
+        );
+        availableStockByKey.set(
+          key,
+          (availableStockByKey.get(key) ?? 0) + unreserved,
+        );
+      }
+    }
+
+    return orders.map((order) => {
+      const totalReceivedVnd = order.paymentTransactions.reduce(
+        (sum, entry) => sum + entry.amountVnd,
+        0,
+      );
+
+      const requiredByKey = new Map<string, number>();
+      for (const item of order.items) {
+        const key = cardServerKey(item.profileCardId, item.gameServer);
+        requiredByKey.set(key, (requiredByKey.get(key) ?? 0) + 1);
+      }
+
+      let canApproveWithCurrentStock = order.status === "PAYMENT_REVIEW";
+      if (canApproveWithCurrentStock) {
+        for (const [key, required] of requiredByKey.entries()) {
+          if ((availableStockByKey.get(key) ?? 0) < required) {
+            canApproveWithCurrentStock = false;
+            break;
+          }
+        }
+      }
+
+      return {
+        id: order.id,
+        orderCode: order.orderCode,
+        buyerEmail: order.buyerEmail,
+        currency: order.currency,
+        totalAmount: order.totalAmount,
+        totalReceivedVnd,
+        amountDiscrepancyVnd:
+          order.currency === "VND"
+            ? totalReceivedVnd - order.totalAmount
+            : totalReceivedVnd,
+        status: order.status,
+        expiresAt: order.expiresAt,
+        paidAt: order.paidAt,
+        createdAt: order.createdAt,
+        paymentReviewReason: order.paymentReviewReason,
+        paymentReviewResolution: order.paymentReviewResolution,
+        paymentReviewResolutionNotes: order.paymentReviewResolutionNotes,
+        paymentReviewResolvedAt: order.paymentReviewResolvedAt,
+        canApproveWithCurrentStock,
+        items: order.items.map((item) => {
+          const key = cardServerKey(item.profileCardId, item.gameServer);
+          return {
+            id: item.id,
+            profileCardId: item.profileCardId,
+            cardTitleSnapshot: item.cardTitleSnapshot,
+            gameServer: fromPrismaGameServer(item.gameServer),
+            unitPrice: item.unitPrice,
+            currency: item.currency,
+            buyerIgn: item.buyerIgn,
+            status: item.status,
+            availableServerStock: availableStockByKey.get(key) ?? 0,
+          };
+        }),
+        transactions: order.paymentTransactions.map(mapTransactionRecord),
+      };
+    });
+  }
+
+  private async getPaymentReviewOrderById(
+    orderId: string,
+  ): Promise<PaymentReviewOrderRecord> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: { orderBy: { createdAt: "asc" } },
+        paymentTransactions: { orderBy: { receivedAt: "desc" } },
+      },
+    });
+    if (!order) {
+      throw new PaymentError("ORDER_NOT_FOUND", "Order not found.");
+    }
+    const hydrated = await this.hydratePaymentReviewOrders(
+      [order],
+      this.clock.now(),
+    );
+    return hydrated[0]!;
+  }
+
   async processVietQrWebhook(
     input: VietQrWebhookPayloadInput,
   ): Promise<WebhookReconciliationResult> {
@@ -314,57 +592,24 @@ export class PaymentService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const existingTx = await tx.paymentTransaction.findUnique({
-          where: { uniqueTransactionId: parsed.transactionId },
-          include: {
-            order: {
-              select: { id: true, orderCode: true, status: true },
-            },
-          },
-        });
-
-        if (existingTx) {
-          return {
-            duplicate: true,
-            outcome: existingTx.outcome,
-            reviewReason: existingTx.reviewReason,
-            orderId: existingTx.order?.id ?? existingTx.orderId,
-            orderCode:
-              existingTx.order?.orderCode ?? existingTx.matchedOrderCode,
-            orderStatus: existingTx.order?.status ?? null,
-            transaction: mapTransactionRecord(existingTx),
-          };
+        const duplicate = await this.findDuplicateResult(
+          tx,
+          parsed.transactionId,
+        );
+        if (duplicate) {
+          return duplicate;
         }
 
         await this.orderService.expireOverdueOrders(tx);
 
         if (!matchedOrderCode) {
-          const unmatched = await tx.paymentTransaction.create({
-            data: {
-              uniqueTransactionId: parsed.transactionId,
-              orderId: null,
-              matchedOrderCode: null,
-              amountVnd: parsed.amountVnd,
-              transferContent: parsed.transferContent,
-              transactionDate: parsed.transactionDate,
-              bankAccountNo: parsed.bankAccountNo ?? null,
-              outcome: "UNMATCHED",
-              reviewReason: null,
-              rawPayload: rawPayloadJson,
-              receivedAt: now,
-              createdAt: now,
-            },
-          });
-
-          return {
-            duplicate: false,
-            outcome: "UNMATCHED",
-            reviewReason: null,
-            orderId: null,
-            orderCode: null,
-            orderStatus: null,
-            transaction: mapTransactionRecord(unmatched),
-          };
+          return this.recordUnmatchedTransaction(
+            tx,
+            parsed,
+            null,
+            rawPayloadJson,
+            now,
+          );
         }
 
         const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>`
@@ -375,32 +620,13 @@ export class PaymentService {
         `;
 
         if (lockedOrders.length === 0) {
-          const unmatched = await tx.paymentTransaction.create({
-            data: {
-              uniqueTransactionId: parsed.transactionId,
-              orderId: null,
-              matchedOrderCode,
-              amountVnd: parsed.amountVnd,
-              transferContent: parsed.transferContent,
-              transactionDate: parsed.transactionDate,
-              bankAccountNo: parsed.bankAccountNo ?? null,
-              outcome: "UNMATCHED",
-              reviewReason: null,
-              rawPayload: rawPayloadJson,
-              receivedAt: now,
-              createdAt: now,
-            },
-          });
-
-          return {
-            duplicate: false,
-            outcome: "UNMATCHED",
-            reviewReason: null,
-            orderId: null,
-            orderCode: matchedOrderCode,
-            orderStatus: null,
-            transaction: mapTransactionRecord(unmatched),
-          };
+          return this.recordUnmatchedTransaction(
+            tx,
+            parsed,
+            matchedOrderCode,
+            rawPayloadJson,
+            now,
+          );
         }
 
         const order = await tx.order.findUniqueOrThrow({
@@ -412,34 +638,24 @@ export class PaymentService {
           },
         });
 
-        const exactAmount = parsed.amountVnd === order.totalAmount;
+        const exactVndAmount =
+          order.currency === "VND" && parsed.amountVnd === order.totalAmount;
         let outcome: PaymentReconciliationOutcome;
         let reviewReason: PaymentReviewReason | null = null;
         let nextOrderStatus: OrderStatus = order.status;
 
         if (order.status === "PENDING_PAYMENT") {
-          if (!exactAmount) {
+          if (!exactVndAmount) {
             outcome = "PAYMENT_REVIEW";
             reviewReason = "AMOUNT_MISMATCH";
             nextOrderStatus = "PAYMENT_REVIEW";
-
-            await tx.stockReservation.updateMany({
-              where: { orderId: order.id, status: "ACTIVE" },
-              data: {
-                status: "RELEASED",
-                releasedAt: now,
-                updatedAt: now,
-              },
-            });
-
-            await tx.order.update({
-              where: { id: order.id },
-              data: {
-                status: "PAYMENT_REVIEW",
-                paymentReviewReason: "AMOUNT_MISMATCH",
-                updatedAt: now,
-              },
-            });
+            await this.flagOrderForPaymentReview(
+              tx,
+              order.id,
+              "AMOUNT_MISMATCH",
+              now,
+              true,
+            );
           } else {
             const acquired = await this.acquireAndConsumeCardInstances(
               tx,
@@ -451,7 +667,6 @@ export class PaymentService {
             if (acquired.acquired) {
               outcome = "PAID_ON_TIME";
               nextOrderStatus = "PAID";
-
               await tx.order.update({
                 where: { id: order.id },
                 data: {
@@ -465,24 +680,13 @@ export class PaymentService {
               outcome = "PAYMENT_REVIEW";
               reviewReason = "STOCK_CONFLICT";
               nextOrderStatus = "PAYMENT_REVIEW";
-
-              await tx.stockReservation.updateMany({
-                where: { orderId: order.id, status: "ACTIVE" },
-                data: {
-                  status: "RELEASED",
-                  releasedAt: now,
-                  updatedAt: now,
-                },
-              });
-
-              await tx.order.update({
-                where: { id: order.id },
-                data: {
-                  status: "PAYMENT_REVIEW",
-                  paymentReviewReason: "STOCK_CONFLICT",
-                  updatedAt: now,
-                },
-              });
+              await this.flagOrderForPaymentReview(
+                tx,
+                order.id,
+                "STOCK_CONFLICT",
+                now,
+                true,
+              );
             }
           }
         } else if (order.status === "EXPIRED") {
@@ -493,28 +697,24 @@ export class PaymentService {
             outcome = "PAYMENT_REVIEW";
             reviewReason = "LATE_TRANSFER";
             nextOrderStatus = "PAYMENT_REVIEW";
-
-            await tx.order.update({
-              where: { id: order.id },
-              data: {
-                status: "PAYMENT_REVIEW",
-                paymentReviewReason: "LATE_TRANSFER",
-                updatedAt: now,
-              },
-            });
-          } else if (!exactAmount) {
+            await this.flagOrderForPaymentReview(
+              tx,
+              order.id,
+              "LATE_TRANSFER",
+              now,
+              false,
+            );
+          } else if (!exactVndAmount) {
             outcome = "PAYMENT_REVIEW";
             reviewReason = "AMOUNT_MISMATCH";
             nextOrderStatus = "PAYMENT_REVIEW";
-
-            await tx.order.update({
-              where: { id: order.id },
-              data: {
-                status: "PAYMENT_REVIEW",
-                paymentReviewReason: "AMOUNT_MISMATCH",
-                updatedAt: now,
-              },
-            });
+            await this.flagOrderForPaymentReview(
+              tx,
+              order.id,
+              "AMOUNT_MISMATCH",
+              now,
+              false,
+            );
           } else {
             const recovered = await this.acquireAndConsumeCardInstances(
               tx,
@@ -526,7 +726,6 @@ export class PaymentService {
             if (recovered.acquired) {
               outcome = "AUTO_RECOVERED";
               nextOrderStatus = "PAID";
-
               await tx.order.update({
                 where: { id: order.id },
                 data: {
@@ -540,33 +739,29 @@ export class PaymentService {
               outcome = "PAYMENT_REVIEW";
               reviewReason = "STOCK_CONFLICT";
               nextOrderStatus = "PAYMENT_REVIEW";
-
-              await tx.order.update({
-                where: { id: order.id },
-                data: {
-                  status: "PAYMENT_REVIEW",
-                  paymentReviewReason: "STOCK_CONFLICT",
-                  updatedAt: now,
-                },
-              });
+              await this.flagOrderForPaymentReview(
+                tx,
+                order.id,
+                "STOCK_CONFLICT",
+                now,
+                false,
+              );
             }
           }
         } else if (order.status === "CANCELLED") {
           outcome = "PAYMENT_REVIEW";
           reviewReason = "ORDER_CANCELLED";
           nextOrderStatus = "PAYMENT_REVIEW";
-
-          await tx.order.update({
-            where: { id: order.id },
-            data: {
-              status: "PAYMENT_REVIEW",
-              paymentReviewReason: "ORDER_CANCELLED",
-              updatedAt: now,
-            },
-          });
+          await this.flagOrderForPaymentReview(
+            tx,
+            order.id,
+            "ORDER_CANCELLED",
+            now,
+            false,
+          );
         } else {
-          // Order is already PAYMENT_REVIEW or in a post-payment / settled state:
-          // capture transaction for auditability without regressing settled order state.
+          // Order is already PAYMENT_REVIEW or in a post-payment/settled state:
+          // capture transaction for auditability without regressing settled order status.
           outcome = "PAYMENT_REVIEW";
           reviewReason = order.paymentReviewReason ?? "AMOUNT_MISMATCH";
           nextOrderStatus = order.status;
@@ -601,26 +796,12 @@ export class PaymentService {
       });
     } catch (error) {
       if (isUniqueConstraintError(error)) {
-        const existingTx = await this.prisma.paymentTransaction.findUnique({
-          where: { uniqueTransactionId: parsed.transactionId },
-          include: {
-            order: {
-              select: { id: true, orderCode: true, status: true },
-            },
-          },
-        });
-
-        if (existingTx) {
-          return {
-            duplicate: true,
-            outcome: existingTx.outcome,
-            reviewReason: existingTx.reviewReason,
-            orderId: existingTx.order?.id ?? existingTx.orderId,
-            orderCode:
-              existingTx.order?.orderCode ?? existingTx.matchedOrderCode,
-            orderStatus: existingTx.order?.status ?? null,
-            transaction: mapTransactionRecord(existingTx),
-          };
+        const duplicate = await this.findDuplicateResult(
+          this.prisma,
+          parsed.transactionId,
+        );
+        if (duplicate) {
+          return duplicate;
         }
       }
 
@@ -640,6 +821,11 @@ export class PaymentService {
             OR: [
               { status: "PAYMENT_REVIEW" },
               { paymentReviewResolvedAt: { not: null } },
+              {
+                paymentTransactions: {
+                  some: { outcome: "PAYMENT_REVIEW" },
+                },
+              },
             ],
           }
         : {
@@ -656,102 +842,7 @@ export class PaymentService {
       orderBy: [{ createdAt: "desc" }],
     });
 
-    const cardIds = [
-      ...new Set(
-        orders.flatMap((order) => order.items.map((item) => item.profileCardId)),
-      ),
-    ];
-
-    const availableStockByKey = new Map<string, number>();
-
-    if (cardIds.length > 0) {
-      const instances = await this.prisma.cardInstance.findMany({
-        where: {
-          profileCardId: { in: cardIds },
-          archivedAt: null,
-          holderAccount: { archivedAt: null },
-          profileCard: { archivedAt: null },
-        },
-        select: {
-          profileCardId: true,
-          gameServer: true,
-          remainingGifts: true,
-          reservations: {
-            where: activeStockReservationWhere(now),
-            select: { id: true },
-          },
-        },
-      });
-
-      for (const inst of instances) {
-        const key = `${inst.profileCardId}::${inst.gameServer}`;
-        const unreserved = computeUnreservedGifts(
-          inst.remainingGifts,
-          inst.reservations.length,
-        );
-        availableStockByKey.set(
-          key,
-          (availableStockByKey.get(key) ?? 0) + unreserved,
-        );
-      }
-    }
-
-    return orders.map((order) => {
-      const totalReceivedVnd = order.paymentTransactions.reduce(
-        (sum, entry) => sum + entry.amountVnd,
-        0,
-      );
-
-      const requiredByKey = new Map<string, number>();
-      for (const item of order.items) {
-        const key = `${item.profileCardId}::${item.gameServer}`;
-        requiredByKey.set(key, (requiredByKey.get(key) ?? 0) + 1);
-      }
-
-      let canApproveWithCurrentStock = order.status === "PAYMENT_REVIEW";
-      if (canApproveWithCurrentStock) {
-        for (const [key, required] of requiredByKey.entries()) {
-          if ((availableStockByKey.get(key) ?? 0) < required) {
-            canApproveWithCurrentStock = false;
-            break;
-          }
-        }
-      }
-
-      return {
-        id: order.id,
-        orderCode: order.orderCode,
-        buyerEmail: order.buyerEmail,
-        currency: order.currency,
-        totalAmount: order.totalAmount,
-        totalReceivedVnd,
-        amountDiscrepancyVnd: totalReceivedVnd - order.totalAmount,
-        status: order.status,
-        expiresAt: order.expiresAt,
-        paidAt: order.paidAt,
-        createdAt: order.createdAt,
-        paymentReviewReason: order.paymentReviewReason,
-        paymentReviewResolution: order.paymentReviewResolution,
-        paymentReviewResolutionNotes: order.paymentReviewResolutionNotes,
-        paymentReviewResolvedAt: order.paymentReviewResolvedAt,
-        canApproveWithCurrentStock,
-        items: order.items.map((item) => {
-          const key = `${item.profileCardId}::${item.gameServer}`;
-          return {
-            id: item.id,
-            profileCardId: item.profileCardId,
-            cardTitleSnapshot: item.cardTitleSnapshot,
-            gameServer: fromPrismaGameServer(item.gameServer),
-            unitPrice: item.unitPrice,
-            currency: item.currency,
-            buyerIgn: item.buyerIgn,
-            status: item.status,
-            availableServerStock: availableStockByKey.get(key) ?? 0,
-          };
-        }),
-        transactions: order.paymentTransactions.map(mapTransactionRecord),
-      };
-    });
+    return this.hydratePaymentReviewOrders(orders, now);
   }
 
   async approvePaymentReviewOrder(
@@ -763,31 +854,7 @@ export class PaymentService {
     const now = this.clock.now();
 
     await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "order"
-        WHERE "id" = ${validOrderId}
-        FOR UPDATE
-      `;
-
-      if (locked.length === 0) {
-        throw new PaymentError("ORDER_NOT_FOUND", "Order not found.");
-      }
-
-      const order = await tx.order.findUniqueOrThrow({
-        where: { id: validOrderId },
-        include: {
-          items: { orderBy: { createdAt: "asc" } },
-        },
-      });
-
-      if (order.status !== "PAYMENT_REVIEW") {
-        throw new PaymentError(
-          "ORDER_NOT_IN_PAYMENT_REVIEW",
-          `Order ${order.orderCode} is not in Payment Review (current status: ${order.status}).`,
-        );
-      }
-
+      const order = await this.lockPaymentReviewOrder(tx, validOrderId);
       const acquired = await this.acquireAndConsumeCardInstances(
         tx,
         order.id,
@@ -818,14 +885,7 @@ export class PaymentService {
       });
     });
 
-    const refreshed = await this.listPaymentReviewOrders({
-      includeResolved: true,
-    });
-    const record = refreshed.find((entry) => entry.id === validOrderId);
-    if (!record) {
-      throw new PaymentError("ORDER_NOT_FOUND", "Order not found.");
-    }
-    return record;
+    return this.getPaymentReviewOrderById(validOrderId);
   }
 
   async routePaymentReviewToRefund(
@@ -837,36 +897,8 @@ export class PaymentService {
     const now = this.clock.now();
 
     await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "order"
-        WHERE "id" = ${validOrderId}
-        FOR UPDATE
-      `;
-
-      if (locked.length === 0) {
-        throw new PaymentError("ORDER_NOT_FOUND", "Order not found.");
-      }
-
-      const order = await tx.order.findUniqueOrThrow({
-        where: { id: validOrderId },
-      });
-
-      if (order.status !== "PAYMENT_REVIEW") {
-        throw new PaymentError(
-          "ORDER_NOT_IN_PAYMENT_REVIEW",
-          `Order ${order.orderCode} is not in Payment Review (current status: ${order.status}).`,
-        );
-      }
-
-      await tx.stockReservation.updateMany({
-        where: { orderId: order.id, status: "ACTIVE" },
-        data: {
-          status: "RELEASED",
-          releasedAt: now,
-          updatedAt: now,
-        },
-      });
+      const order = await this.lockPaymentReviewOrder(tx, validOrderId);
+      await this.releaseActiveReservations(tx, order.id, now);
 
       await tx.orderItem.updateMany({
         where: { orderId: order.id },
@@ -888,13 +920,6 @@ export class PaymentService {
       });
     });
 
-    const refreshed = await this.listPaymentReviewOrders({
-      includeResolved: true,
-    });
-    const record = refreshed.find((entry) => entry.id === validOrderId);
-    if (!record) {
-      throw new PaymentError("ORDER_NOT_FOUND", "Order not found.");
-    }
-    return record;
+    return this.getPaymentReviewOrderById(validOrderId);
   }
 }

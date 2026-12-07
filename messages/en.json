@@ -199,6 +199,8 @@
       "expiresAtLabel": "Reservation expired at",
       "transactionsTitle": "Verified Bank Transfers",
       "transactionDateLabel": "Transfer time",
+      "memoLabel": "Transfer memo",
+      "bankAccountLabel": "Bank account",
       "itemsTitle": "Order Items & Current Server Stock",
       "buyerIgnLabel": "Buyer IGN",
       "availableStockLabel": "Available Server Stock: {count}",

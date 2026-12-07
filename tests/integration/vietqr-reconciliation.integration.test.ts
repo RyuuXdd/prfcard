@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { POST as vietQrWebhookPost } from "@/app/api/webhooks/vietqr/route";
+import { handleVietQrWebhookRequest } from "@/modules/payments/webhook-handler";
 import { CatalogService } from "@/modules/catalog/catalog.service";
 import { WatermarkService } from "@/modules/catalog/watermark.service";
 import { InventoryService } from "@/modules/inventory/inventory.service";
@@ -353,66 +353,83 @@ describe("VietQR webhook reconciliation, idempotency, auto-recovery & Payment Re
     const overReview = queue.find((o) => o.id === overOrder.id);
     expect(underReview?.amountDiscrepancyVnd).toBe(-50000);
     expect(overReview?.amountDiscrepancyVnd).toBe(50000);
+
+    // A non-VND order (e.g., USD manual order) must never auto-settle on a VND transfer with equal numeric value
+    const usdOrder = await orders.createWebsiteGuestOrder({
+      email: "usd@example.com",
+      items: [
+        { profileCardId: card.id, gameServer: "Asia", buyerIgn: "UsdIGN" },
+      ],
+    });
+    await db.prisma.order.update({
+      where: { id: usdOrder.id },
+      data: { currency: "USD", totalAmount: 1500 },
+    });
+    const usdRes = await payments.processVietQrWebhook({
+      transactionId: "FT-USD-GUARD-001",
+      amountVnd: 1500,
+      transferContent: usdOrder.orderCode,
+      transactionDate: clock.now().toISOString(),
+    });
+    expect(usdRes.outcome).toBe("PAYMENT_REVIEW");
+    expect(usdRes.reviewReason).toBe("AMOUNT_MISMATCH");
   });
 
   it("rejects unauthenticated or invalid-signature HTTP webhooks with 401 and accepts validly signed webhooks", async () => {
-    const previousSecret = process.env["VIETQR_WEBHOOK_SECRET"];
     const secret = "integration-vietqr-webhook-secret-32chars";
-    process.env["VIETQR_WEBHOOK_SECRET"] = secret;
+    const env = { VIETQR_WEBHOOK_SECRET: secret };
 
-    try {
-      const rawBody = JSON.stringify({
-        transactionId: "FT-HTTP-AUTH-001",
-        amountVnd: 250000,
-        transferContent: "PRF-261208-ZZZZZZ",
-        transactionDate: "2026-12-08T01:05:00.000Z",
-      });
+    const rawBody = JSON.stringify({
+      transactionId: "FT-HTTP-AUTH-001",
+      amountVnd: 250000,
+      transferContent: "PRF-261208-ZZZZZZ",
+      transactionDate: "2026-12-08T01:05:00.000Z",
+    });
 
-      // Missing signature -> 401
-      const noSigRes = await vietQrWebhookPost(
-        new Request("http://localhost:3000/api/webhooks/vietqr", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: rawBody,
-        }),
-      );
-      expect(noSigRes.status).toBe(401);
+    // Missing signature -> 401
+    const noSigRes = await handleVietQrWebhookRequest(
+      new Request("http://localhost:3000/api/webhooks/vietqr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: rawBody,
+      }),
+      payments,
+      env,
+    );
+    expect(noSigRes.status).toBe(401);
 
-      // Invalid signature -> 401
-      const badSigRes = await vietQrWebhookPost(
-        new Request("http://localhost:3000/api/webhooks/vietqr", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-vietqr-signature": "0".repeat(64),
-          },
-          body: rawBody,
-        }),
-      );
-      expect(badSigRes.status).toBe(401);
+    // Invalid signature -> 401
+    const badSigRes = await handleVietQrWebhookRequest(
+      new Request("http://localhost:3000/api/webhooks/vietqr", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vietqr-signature": "0".repeat(64),
+        },
+        body: rawBody,
+      }),
+      payments,
+      env,
+    );
+    expect(badSigRes.status).toBe(401);
 
-      // Valid HMAC-SHA256 signature -> 200
-      const validSig = computeVietQrWebhookSignature(rawBody, secret);
-      const okRes = await vietQrWebhookPost(
-        new Request("http://localhost:3000/api/webhooks/vietqr", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-vietqr-signature": validSig,
-          },
-          body: rawBody,
-        }),
-      );
-      expect(okRes.status).toBe(200);
-      const body = (await okRes.json()) as { outcome: string; duplicate: boolean };
-      expect(body.duplicate).toBe(false);
-      expect(body.outcome).toBe("UNMATCHED");
-    } finally {
-      if (previousSecret === undefined) {
-        delete process.env["VIETQR_WEBHOOK_SECRET"];
-      } else {
-        process.env["VIETQR_WEBHOOK_SECRET"] = previousSecret;
-      }
-    }
+    // Valid HMAC-SHA256 signature -> 200 (runs against prfcard_test)
+    const validSig = computeVietQrWebhookSignature(rawBody, secret);
+    const okRes = await handleVietQrWebhookRequest(
+      new Request("http://localhost:3000/api/webhooks/vietqr", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vietqr-signature": validSig,
+        },
+        body: rawBody,
+      }),
+      payments,
+      env,
+    );
+    expect(okRes.status).toBe(200);
+    const body = (await okRes.json()) as { outcome: string; duplicate: boolean };
+    expect(body.duplicate).toBe(false);
+    expect(body.outcome).toBe("UNMATCHED");
   });
 });

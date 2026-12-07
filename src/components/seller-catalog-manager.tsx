@@ -31,6 +31,7 @@ import {
   type SerializedPaymentReviewOrder,
 } from "@/components/seller-payment-review-manager";
 import { Link } from "@/i18n/navigation";
+import { readApiErrorMessage } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
 import type {
   ProfileCardRecord,
@@ -50,13 +51,7 @@ export interface SellerCatalogManagerProps {
   initialPaymentReviewOrders: SerializedPaymentReviewOrder[];
 }
 
-async function readResponseError(
-  response: Response,
-  fallback: string,
-): Promise<string> {
-  const body = (await response.json().catch(() => ({}))) as { error?: string };
-  return body.error ?? fallback;
-}
+const readResponseError = readApiErrorMessage;
 
 export function SellerCatalogManager({
   initialCards,
@@ -295,6 +290,23 @@ export function SellerCatalogManager({
     await refreshData();
   };
 
+  const pendingReviewCount = paymentReviewOrders.filter(
+    (order) => order.status === "PAYMENT_REVIEW",
+  ).length;
+
+  const tabLabels: Record<
+    "cards" | "inventory" | "paymentReview" | "tags",
+    string
+  > = {
+    cards: t("tabs.cards"),
+    inventory: t("tabs.inventory"),
+    paymentReview:
+      pendingReviewCount > 0
+        ? `${t("tabs.paymentReview")} (${pendingReviewCount})`
+        : t("tabs.paymentReview"),
+    tags: t("tabs.tags"),
+  };
+
   return (
     <div className="space-y-6">
       <div
@@ -303,40 +315,27 @@ export function SellerCatalogManager({
         className="inline-flex rounded-xl border border-border/70 bg-card/70 p-1"
       >
         {(["cards", "inventory", "paymentReview", "tags"] as const).map(
-          (tab) => {
-            const pendingReviewCount = paymentReviewOrders.filter(
-              (order) => order.status === "PAYMENT_REVIEW",
-            ).length;
-            return (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab}
-                data-testid={`seller-tab-${tab}`}
-                onClick={() => {
-                  setActiveTab(tab);
-                  setError(null);
-                }}
-                className={cn(
-                  "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  activeTab === tab
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tab === "cards"
-                  ? t("tabs.cards")
-                  : tab === "inventory"
-                    ? t("tabs.inventory")
-                    : tab === "paymentReview"
-                      ? pendingReviewCount > 0
-                        ? `${t("tabs.paymentReview")} (${pendingReviewCount})`
-                        : t("tabs.paymentReview")
-                      : t("tabs.tags")}
-              </button>
-            );
-          },
+          (tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              data-testid={`seller-tab-${tab}`}
+              onClick={() => {
+                setActiveTab(tab);
+                setError(null);
+              }}
+              className={cn(
+                "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeTab === tab
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tabLabels[tab]}
+            </button>
+          ),
         )}
       </div>
 

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { readApiErrorMessage } from "@/lib/http-client";
 import { formatVnd } from "@/modules/catalog/catalog.schemas";
 import type {
   PaymentReviewItemRecord,
@@ -52,14 +53,6 @@ export interface SerializedPaymentReviewOrder
 export interface SellerPaymentReviewManagerProps {
   orders: SerializedPaymentReviewOrder[];
   onResolved: () => Promise<void>;
-}
-
-async function readApiError(
-  response: Response,
-  fallback: string,
-): Promise<string> {
-  const body = (await response.json().catch(() => ({}))) as { error?: string };
-  return body.error ?? fallback;
 }
 
 function formatDiscrepancyVnd(discrepancy: number): string {
@@ -107,7 +100,7 @@ export function SellerPaymentReviewManager({
 
       if (!response.ok) {
         setError(
-          await readApiError(
+          await readApiErrorMessage(
             response,
             action === "approve" ? t("approveFailed") : t("refundFailed"),
           ),
@@ -238,22 +231,40 @@ export function SellerPaymentReviewManager({
                         <p className="font-semibold text-foreground">
                           {t("transactionsTitle")} ({order.transactions.length})
                         </p>
-                        <ul className="mt-2 space-y-1 text-muted-foreground">
+                        <ul className="mt-2 space-y-2 text-muted-foreground">
                           {order.transactions.map((tx) => (
                             <li
                               key={tx.id}
-                              className="flex flex-wrap items-center justify-between gap-2"
+                              className="space-y-1 border-t border-border/30 pt-2 first:border-t-0 first:pt-0"
                             >
-                              <span className="font-mono text-foreground">
-                                {tx.uniqueTransactionId}
-                              </span>
-                              <span className="tabular-nums">
-                                {formatVnd(tx.amountVnd)}
-                              </span>
-                              <span className="tabular-nums">
-                                {t("transactionDateLabel")}:{" "}
-                                {new Date(tx.transactionDate).toLocaleString()}
-                              </span>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-mono text-foreground">
+                                  {tx.uniqueTransactionId}
+                                </span>
+                                <span className="tabular-nums">
+                                  {formatVnd(tx.amountVnd)}
+                                </span>
+                                <span className="tabular-nums">
+                                  {t("transactionDateLabel")}:{" "}
+                                  {new Date(tx.transactionDate).toLocaleString()}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+                                <span>
+                                  {t("memoLabel")}:{" "}
+                                  <span className="font-mono text-foreground">
+                                    {tx.transferContent}
+                                  </span>
+                                </span>
+                                {tx.bankAccountNo ? (
+                                  <span>
+                                    {t("bankAccountLabel")}:{" "}
+                                    <span className="font-mono text-foreground">
+                                      {tx.bankAccountNo}
+                                    </span>
+                                  </span>
+                                ) : null}
+                              </div>
                             </li>
                           ))}
                         </ul>

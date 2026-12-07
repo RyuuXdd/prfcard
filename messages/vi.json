@@ -199,6 +199,8 @@
       "expiresAtLabel": "Hạn giữ chỗ",
       "transactionsTitle": "Giao dịch ngân hàng đã xác thực",
       "transactionDateLabel": "Thời gian chuyển",
+      "memoLabel": "Nội dung chuyển khoản",
+      "bankAccountLabel": "Số tài khoản",
       "itemsTitle": "Mục đơn hàng & Server Stock hiện tại",
       "buyerIgnLabel": "Buyer IGN",
       "availableStockLabel": "Server Stock khả dụng: {count}",
