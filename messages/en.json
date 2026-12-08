@@ -129,7 +129,38 @@
     "expiredNotice": "The 15-minute Stock Reservation has expired and the reserved copies were released.",
     "cancelledNotice": "This Order was cancelled and its Stock Reservations have been released.",
     "paymentReviewNotice": "Your transfer was received and flagged for Seller Payment Review. Holder Account IGNs remain hidden until the Seller confirms allocation or issues a refund.",
-    "paidNotice": "Payment confirmed! Your Order is now Paid and queued for In-Game Gift."
+    "paidNotice": "Payment confirmed! Your Order is now Paid and queued for In-Game Gift.",
+    "itemStatus": {
+      "PENDING_PAYMENT": "Pending Payment",
+      "WAITING_FOR_GIFT": "Waiting for Gift",
+      "FRIEND_REQUEST_SENT": "Friend Request Sent",
+      "GIFTED": "Gifted",
+      "CANCELLED": "Cancelled",
+      "REFUNDED": "Refunded"
+    },
+    "holderRevealTitle": "Allocated Holder Accounts & Friend Request Instructions",
+    "holderRevealSubtitle": "Your payment is confirmed. Add the Holder Account(s) below on the matching Game Server inside Epic Seven to receive your In-Game Gift(s).",
+    "holderRevealInstructions": "Make sure your Buyer IGN matches your exact in-game character name. The Seller can also proactively send a friend request to your Buyer IGN.",
+    "holderAccountLabel": "Holder Account IGN",
+    "editIgnButton": "Edit IGN",
+    "saveIgnButton": "Save IGN",
+    "savingIgn": "Saving...",
+    "cancelEditIgn": "Cancel",
+    "ignUpdateFailed": "Unable to update Buyer IGN.",
+    "ignLockedLabel": "Buyer IGN locked",
+    "ignHistoryTitle": "Buyer IGN Edit History",
+    "timelineTitle": "Order & In-Game Gift Timeline",
+    "lookup": {
+      "title": "Track Your Order",
+      "subtitle": "Look up your Guest Order using the contact Email and Order Code from your checkout confirmation.",
+      "emailLabel": "Order Email",
+      "emailPlaceholder": "you@example.com",
+      "orderCodeLabel": "Order Code",
+      "orderCodePlaceholder": "PRF-261208-ABC123",
+      "submitButton": "Find Order",
+      "submitting": "Looking up...",
+      "notFound": "No Order matched that Email and Order Code."
+    }
   },
   "seller": {
     "loginTitle": "Seller Sign In",
@@ -153,6 +184,7 @@
       "cards": "Profile Cards",
       "tags": "Tags",
       "inventory": "Holders & Stock",
+      "orders": "Orders",
       "paymentReview": "Payment Review"
     },
     "errors": {
@@ -188,6 +220,15 @@
       "updateStockButton": "Update",
       "refillButton": "Refill (3)",
       "emptyInstances": "No Card Instances configured yet."
+    },
+    "orders": {
+      "title": "Orders & Buyer IGN History",
+      "subtitle": "Inspect all Orders, allocated Holder Accounts, current Buyer IGNs, and immutable Buyer IGN edit history.",
+      "empty": "No Orders placed yet.",
+      "notesLabel": "Buyer Notes",
+      "holderLabel": "Holder Account",
+      "buyerIgnLabel": "Buyer IGN",
+      "ignHistoryTitle": "Buyer IGN Change History"
     },
     "paymentReview": {
       "title": "Payment Review Queue",

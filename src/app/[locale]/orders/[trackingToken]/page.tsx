@@ -31,6 +31,17 @@ export default async function OrderTrackingPage({
     cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
     expiredAt: order.expiredAt ? order.expiredAt.toISOString() : null,
     createdAt: order.createdAt.toISOString(),
+    items: order.items.map((item) => ({
+      ...item,
+      ignHistory: item.ignHistory.map((entry) => ({
+        ...entry,
+        changedAt: entry.changedAt.toISOString(),
+      })),
+    })),
+    events: order.events.map((event) => ({
+      ...event,
+      createdAt: event.createdAt.toISOString(),
+    })),
   };
 
   return (

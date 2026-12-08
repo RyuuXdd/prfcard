@@ -129,7 +129,38 @@
     "expiredNotice": "Thời gian giữ chỗ 15 phút đã hết và tồn kho đã được giải phóng.",
     "cancelledNotice": "Đơn hàng này đã bị hủy và tồn kho đã được giải phóng.",
     "paymentReviewNotice": "Giao dịch chuyển khoản đã được ghi nhận và chuyển sang Payment Review để Seller kiểm tra. IGN Holder Account vẫn được ẩn cho đến khi đơn được xác nhận.",
-    "paidNotice": "Thanh toán đã được xác nhận! Đơn hàng đang ở trạng thái Đã thanh toán và chờ tặng In-Game Gift."
+    "paidNotice": "Thanh toán đã được xác nhận! Đơn hàng đang ở trạng thái Đã thanh toán và chờ tặng In-Game Gift.",
+    "itemStatus": {
+      "PENDING_PAYMENT": "Chờ thanh toán",
+      "WAITING_FOR_GIFT": "Chờ tặng In-Game Gift",
+      "FRIEND_REQUEST_SENT": "Đã gửi lời mời kết bạn",
+      "GIFTED": "Đã tặng In-Game Gift",
+      "CANCELLED": "Đã hủy",
+      "REFUNDED": "Đã hoàn tiền"
+    },
+    "holderRevealTitle": "Holder Account được phân bổ & Hướng dẫn kết bạn",
+    "holderRevealSubtitle": "Thanh toán đã được xác nhận. Hãy kết bạn với các Holder Account bên dưới trên đúng Game Server trong Epic Seven để nhận In-Game Gift.",
+    "holderRevealInstructions": "Đảm bảo Buyer IGN khớp chính xác tên nhân vật trong game. Seller cũng có thể chủ động gửi lời mời kết bạn tới Buyer IGN của bạn.",
+    "holderAccountLabel": "IGN Holder Account",
+    "editIgnButton": "Sửa IGN",
+    "saveIgnButton": "Lưu IGN",
+    "savingIgn": "Đang lưu...",
+    "cancelEditIgn": "Hủy",
+    "ignUpdateFailed": "Không thể cập nhật Buyer IGN.",
+    "ignLockedLabel": "Buyer IGN đã khóa",
+    "ignHistoryTitle": "Lịch sử chỉnh sửa Buyer IGN",
+    "timelineTitle": "Lịch sử đơn hàng & tặng In-Game Gift",
+    "lookup": {
+      "title": "Tra cứu đơn hàng",
+      "subtitle": "Tra cứu đơn hàng khách bằng Email liên hệ và Mã đơn hàng (Order Code) từ lúc đặt hàng.",
+      "emailLabel": "Email đặt hàng",
+      "emailPlaceholder": "you@example.com",
+      "orderCodeLabel": "Mã đơn hàng (Order Code)",
+      "orderCodePlaceholder": "PRF-261208-ABC123",
+      "submitButton": "Tra cứu đơn hàng",
+      "submitting": "Đang tra cứu...",
+      "notFound": "Không tìm thấy đơn hàng khớp với Email và Mã đơn hàng này."
+    }
   },
   "seller": {
     "loginTitle": "Đăng nhập Seller",
@@ -153,6 +184,7 @@
       "cards": "Profile Cards",
       "tags": "Tags",
       "inventory": "Holder & Server Stock",
+      "orders": "Đơn hàng",
       "paymentReview": "Payment Review"
     },
     "errors": {
@@ -188,6 +220,15 @@
       "updateStockButton": "Cập nhật",
       "refillButton": "Refill (3)",
       "emptyInstances": "Chưa có Card Instance nào."
+    },
+    "orders": {
+      "title": "Đơn hàng & Lịch sử Buyer IGN",
+      "subtitle": "Xem toàn bộ đơn hàng, Holder Account đã phân bổ, Buyer IGN hiện tại và lịch sử chỉnh sửa Buyer IGN bất biến.",
+      "empty": "Chưa có đơn hàng nào.",
+      "notesLabel": "Ghi chú của Buyer",
+      "holderLabel": "Holder Account",
+      "buyerIgnLabel": "Buyer IGN",
+      "ignHistoryTitle": "Lịch sử thay đổi Buyer IGN"
     },
     "paymentReview": {
       "title": "Hàng đợi Payment Review",

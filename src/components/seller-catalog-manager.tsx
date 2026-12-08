@@ -27,6 +27,10 @@ import { Label } from "@/components/ui/label";
 import { PriceDisplay } from "@/components/price-display";
 import { SellerInventoryManager } from "@/components/seller-inventory-manager";
 import {
+  SellerOrdersManager,
+  type SerializedSellerOrder,
+} from "@/components/seller-orders-manager";
+import {
   SellerPaymentReviewManager,
   type SerializedPaymentReviewOrder,
 } from "@/components/seller-payment-review-manager";
@@ -49,6 +53,7 @@ export interface SellerCatalogManagerProps {
   initialHolderAccounts: HolderAccountRecord[];
   initialCardInstances: CardInstanceRecord[];
   initialPaymentReviewOrders: SerializedPaymentReviewOrder[];
+  initialSellerOrders: SerializedSellerOrder[];
 }
 
 const readResponseError = readApiErrorMessage;
@@ -59,12 +64,13 @@ export function SellerCatalogManager({
   initialHolderAccounts,
   initialCardInstances,
   initialPaymentReviewOrders,
+  initialSellerOrders,
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
 
   const [activeTab, setActiveTab] = React.useState<
-    "cards" | "inventory" | "paymentReview" | "tags"
+    "cards" | "inventory" | "orders" | "paymentReview" | "tags"
   >("cards");
   const [cards, setCards] = React.useState<ProfileCardRecord[]>(initialCards);
   const [tags, setTags] = React.useState<TagRecord[]>(initialTags);
@@ -76,6 +82,8 @@ export function SellerCatalogManager({
   const [paymentReviewOrders, setPaymentReviewOrders] = React.useState<
     SerializedPaymentReviewOrder[]
   >(initialPaymentReviewOrders);
+  const [sellerOrders, setSellerOrders] =
+    React.useState<SerializedSellerOrder[]>(initialSellerOrders);
   const [error, setError] = React.useState<string | null>(null);
 
   // Tag CRUD state
@@ -96,7 +104,7 @@ export function SellerCatalogManager({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const refreshData = async () => {
-    const [cardsRes, tagsRes, holdersRes, instancesRes, reviewsRes] =
+    const [cardsRes, tagsRes, holdersRes, instancesRes, reviewsRes, ordersRes] =
       await Promise.all([
         fetch("/api/seller/cards", { credentials: "include" }),
         fetch("/api/seller/tags", { credentials: "include" }),
@@ -105,6 +113,7 @@ export function SellerCatalogManager({
         fetch("/api/seller/payment-reviews?includeResolved=true", {
           credentials: "include",
         }),
+        fetch("/api/seller/orders", { credentials: "include" }),
       ]);
     if (cardsRes.ok) {
       const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
@@ -131,6 +140,12 @@ export function SellerCatalogManager({
         orders: SerializedPaymentReviewOrder[];
       };
       setPaymentReviewOrders(data.orders);
+    }
+    if (ordersRes.ok) {
+      const data = (await ordersRes.json()) as {
+        orders: SerializedSellerOrder[];
+      };
+      setSellerOrders(data.orders);
     }
   };
 
@@ -295,11 +310,12 @@ export function SellerCatalogManager({
   ).length;
 
   const tabLabels: Record<
-    "cards" | "inventory" | "paymentReview" | "tags",
+    "cards" | "inventory" | "orders" | "paymentReview" | "tags",
     string
   > = {
     cards: t("tabs.cards"),
     inventory: t("tabs.inventory"),
+    orders: t("tabs.orders"),
     paymentReview:
       pendingReviewCount > 0
         ? `${t("tabs.paymentReview")} (${pendingReviewCount})`
@@ -312,10 +328,11 @@ export function SellerCatalogManager({
       <div
         role="tablist"
         aria-label={t("tabs.ariaLabel")}
-        className="inline-flex rounded-xl border border-border/70 bg-card/70 p-1"
+        className="inline-flex flex-wrap rounded-xl border border-border/70 bg-card/70 p-1"
       >
-        {(["cards", "inventory", "paymentReview", "tags"] as const).map(
-          (tab) => (
+        {(
+          ["cards", "inventory", "orders", "paymentReview", "tags"] as const
+        ).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -359,6 +376,8 @@ export function SellerCatalogManager({
           cardInstances={cardInstances}
           onInventoryChanged={refreshData}
         />
+      ) : activeTab === "orders" ? (
+        <SellerOrdersManager orders={sellerOrders} />
       ) : activeTab === "paymentReview" ? (
         <SellerPaymentReviewManager
           orders={paymentReviewOrders}

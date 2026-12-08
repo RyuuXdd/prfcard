@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildVietQrPaymentInstructions,
   guestCheckoutSchema,
+  guestOrderLookupSchema,
+  isBuyerIgnEditable,
+  isHolderAccountRevealAllowed,
   sanitizePlainText,
 } from "@/modules/orders/order.schemas";
 
@@ -106,5 +109,42 @@ describe("Order checkout validation, sanitization, and VietQR instructions", () 
     expect(instructions.qrImageUrl).toContain("MB-0123456789-compact2.png");
     expect(instructions.qrImageUrl).toContain("amount=500000");
     expect(instructions.qrImageUrl).toContain("addInfo=PRF-261206-ABC123");
+  });
+
+  it("validates Guest Email + Order Code lookup input and rejects malformed codes", () => {
+    const parsed = guestOrderLookupSchema.parse({
+      email: "  Guest@Example.com ",
+      orderCode: " prf-261208-ab12cd ",
+    });
+    expect(parsed.email).toBe("guest@example.com");
+    expect(parsed.orderCode).toBe("PRF-261208-AB12CD");
+
+    expect(() =>
+      guestOrderLookupSchema.parse({
+        email: "guest@example.com",
+        orderCode: "INVALID",
+      }),
+    ).toThrow();
+  });
+
+  it("reveals Holder Account IGNs strictly for post-payment statuses and locks Buyer IGN on Gifted/Refunded items", () => {
+    expect(isHolderAccountRevealAllowed("PENDING_PAYMENT")).toBe(false);
+    expect(isHolderAccountRevealAllowed("EXPIRED")).toBe(false);
+    expect(isHolderAccountRevealAllowed("CANCELLED")).toBe(false);
+    expect(isHolderAccountRevealAllowed("PAYMENT_REVIEW")).toBe(false);
+    expect(isHolderAccountRevealAllowed("REFUNDED")).toBe(false);
+
+    expect(isHolderAccountRevealAllowed("PAID")).toBe(true);
+    expect(isHolderAccountRevealAllowed("PARTIALLY_FULFILLED")).toBe(true);
+    expect(isHolderAccountRevealAllowed("COMPLETED")).toBe(true);
+    expect(isHolderAccountRevealAllowed("PARTIALLY_REFUNDED")).toBe(true);
+
+    expect(isBuyerIgnEditable("PENDING_PAYMENT", "PENDING_PAYMENT")).toBe(true);
+    expect(isBuyerIgnEditable("PAID", "WAITING_FOR_GIFT")).toBe(true);
+    expect(isBuyerIgnEditable("PAID", "FRIEND_REQUEST_SENT")).toBe(true);
+    expect(isBuyerIgnEditable("PAID", "GIFTED")).toBe(false);
+    expect(isBuyerIgnEditable("PAID", "REFUNDED")).toBe(false);
+    expect(isBuyerIgnEditable("CANCELLED", "CANCELLED")).toBe(false);
+    expect(isBuyerIgnEditable("REFUNDED", "WAITING_FOR_GIFT")).toBe(false);
   });
 });

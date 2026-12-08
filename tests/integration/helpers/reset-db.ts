@@ -1,6 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 
 export async function resetStorefrontTables(prisma: PrismaClient): Promise<void> {
+  await prisma.orderItemIgnHistory.deleteMany();
+  await prisma.orderEvent.deleteMany();
   await prisma.paymentTransaction.deleteMany();
   await prisma.stockReservation.deleteMany();
   await prisma.orderItem.deleteMany();

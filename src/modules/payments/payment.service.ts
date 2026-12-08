@@ -277,6 +277,15 @@ export class PaymentService {
         updatedAt: now,
       },
     });
+    await tx.orderEvent.create({
+      data: {
+        orderId,
+        orderItemId: null,
+        eventType: "ORDER_PAYMENT_REVIEW",
+        message: `Verified bank transfer flagged for Seller Payment Review (${reason}).`,
+        createdAt: now,
+      },
+    });
   }
 
   private async acquireAndConsumeCardInstances(
@@ -676,6 +685,16 @@ export class PaymentService {
                   updatedAt: now,
                 },
               });
+              await tx.orderEvent.create({
+                data: {
+                  orderId: order.id,
+                  orderItemId: null,
+                  eventType: "ORDER_PAID",
+                  message:
+                    "VietQR payment verified. Allocated Holder Account IGNs are now revealed.",
+                  createdAt: now,
+                },
+              });
             } else {
               outcome = "PAYMENT_REVIEW";
               reviewReason = "STOCK_CONFLICT";
@@ -733,6 +752,16 @@ export class PaymentService {
                   paidAt: now,
                   paymentReviewReason: null,
                   updatedAt: now,
+                },
+              });
+              await tx.orderEvent.create({
+                data: {
+                  orderId: order.id,
+                  orderItemId: null,
+                  eventType: "ORDER_PAID",
+                  message:
+                    "On-time VietQR payment verified and Order auto-recovered to Paid.",
+                  createdAt: now,
                 },
               });
             } else {
@@ -883,6 +912,16 @@ export class PaymentService {
           updatedAt: now,
         },
       });
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          orderItemId: null,
+          eventType: "ORDER_PAID",
+          message:
+            "Seller approved Payment Review and allocated stock. Order is now Paid.",
+          createdAt: now,
+        },
+      });
     });
 
     return this.getPaymentReviewOrderById(validOrderId);
@@ -916,6 +955,15 @@ export class PaymentService {
           paymentReviewResolutionNotes: parsed.notes || null,
           paymentReviewResolvedAt: now,
           updatedAt: now,
+        },
+      });
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          orderItemId: null,
+          eventType: "ORDER_REFUNDED",
+          message: "Seller routed Payment Review Order to refund.",
+          createdAt: now,
         },
       });
     });

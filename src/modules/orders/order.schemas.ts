@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OrderItemStatus, OrderStatus } from "@/generated/prisma/client";
 import { gameServerSchema } from "@/shared/domain/game-server";
 import { entityIdSchema } from "@/shared/validation/id.schema";
 
@@ -59,7 +60,62 @@ export const trackingTokenSchema = z
   .max(128, "Invalid tracking token")
   .regex(/^[a-fA-F0-9_-]+$/, "Invalid tracking token format");
 
+export const orderCodeSchema = z
+  .string()
+  .trim()
+  .transform((val) => val.toUpperCase())
+  .refine((val) => /^PRF-\d{6}-[A-Z0-9]{6}$/.test(val), {
+    message: "Invalid Order Code format (expected PRF-YYMMDD-XXXXXX)",
+  });
+
+export const guestOrderLookupSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email("A valid email address is required"))
+    .transform((val) => val.toLowerCase()),
+  orderCode: orderCodeSchema,
+});
+
+export const updateBuyerIgnSchema = z.object({
+  buyerIgn: buyerIgnSchema,
+});
+
 export type GuestCheckoutInput = z.input<typeof guestCheckoutSchema>;
+export type GuestOrderLookupInput = z.input<typeof guestOrderLookupSchema>;
+export type UpdateBuyerIgnInput = z.input<typeof updateBuyerIgnSchema>;
+
+const HOLDER_REVEAL_ALLOWED_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  "PAID",
+  "PARTIALLY_FULFILLED",
+  "COMPLETED",
+  "PARTIALLY_REFUNDED",
+]);
+
+export function isHolderAccountRevealAllowed(status: OrderStatus): boolean {
+  return HOLDER_REVEAL_ALLOWED_STATUSES.has(status);
+}
+
+const BUYER_IGN_LOCKED_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  "CANCELLED",
+  "REFUNDED",
+]);
+
+const BUYER_IGN_LOCKED_ITEM_STATUSES: ReadonlySet<OrderItemStatus> = new Set([
+  "GIFTED",
+  "REFUNDED",
+  "CANCELLED",
+]);
+
+export function isBuyerIgnEditable(
+  orderStatus: OrderStatus,
+  itemStatus: OrderItemStatus,
+): boolean {
+  if (BUYER_IGN_LOCKED_ORDER_STATUSES.has(orderStatus)) {
+    return false;
+  }
+  return !BUYER_IGN_LOCKED_ITEM_STATUSES.has(itemStatus);
+}
 
 export interface VietQrBankConfig {
   bankId: string;

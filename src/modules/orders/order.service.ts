@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type {
   GameServer as PrismaGameServer,
+  OrderEventType,
   OrderItemStatus,
   OrderStatus,
   Prisma,
@@ -18,12 +19,19 @@ import {
   computeUnreservedGifts,
 } from "@/shared/domain/stock-reservation";
 import type { EmailPort } from "@/shared/ports/email.port";
+import { entityIdSchema } from "@/shared/validation/id.schema";
 import {
   buildVietQrPaymentInstructions,
   guestCheckoutSchema,
+  guestOrderLookupSchema,
+  isBuyerIgnEditable,
+  isHolderAccountRevealAllowed,
   RESERVATION_TTL_MS,
   trackingTokenSchema,
+  updateBuyerIgnSchema,
   type GuestCheckoutInput,
+  type GuestOrderLookupInput,
+  type UpdateBuyerIgnInput,
   type VietQrBankConfig,
   type VietQrPaymentInstructions,
 } from "./order.schemas";
@@ -32,7 +40,9 @@ export type OrderErrorCode =
   | "OUT_OF_STOCK"
   | "PROFILE_CARD_NOT_FOUND"
   | "ORDER_NOT_FOUND"
-  | "ORDER_NOT_CANCELLABLE";
+  | "ORDER_ITEM_NOT_FOUND"
+  | "ORDER_NOT_CANCELLABLE"
+  | "BUYER_IGN_LOCKED";
 
 export class OrderError extends Error {
   public readonly code: OrderErrorCode;
@@ -44,6 +54,21 @@ export class OrderError extends Error {
   }
 }
 
+export interface OrderItemIgnHistoryRecord {
+  id: string;
+  previousIgn: string;
+  newIgn: string;
+  changedAt: Date;
+}
+
+export interface OrderEventRecord {
+  id: string;
+  orderItemId: string | null;
+  eventType: OrderEventType;
+  message: string;
+  createdAt: Date;
+}
+
 export interface PublicOrderItemRecord {
   id: string;
   profileCardId: string;
@@ -53,6 +78,9 @@ export interface PublicOrderItemRecord {
   currency: string;
   buyerIgn: string;
   status: OrderItemStatus;
+  holderAccountIgn: string | null;
+  canEditBuyerIgn: boolean;
+  ignHistory: OrderItemIgnHistoryRecord[];
 }
 
 export interface PublicOrderRecord {
@@ -71,8 +99,45 @@ export interface PublicOrderRecord {
   cancelledAt: Date | null;
   expiredAt: Date | null;
   createdAt: Date;
+  holderAccountsRevealed: boolean;
   items: PublicOrderItemRecord[];
+  events: OrderEventRecord[];
   paymentInstructions: VietQrPaymentInstructions | null;
+}
+
+export interface SellerOrderItemRecord {
+  id: string;
+  profileCardId: string;
+  cardInstanceId: string;
+  holderAccountId: string;
+  holderAccountIgn: string;
+  cardTitleSnapshot: string;
+  gameServer: GameServer;
+  unitPrice: number;
+  currency: string;
+  buyerIgn: string;
+  status: OrderItemStatus;
+  ignHistory: OrderItemIgnHistoryRecord[];
+}
+
+export interface SellerOrderRecord {
+  id: string;
+  orderCode: string;
+  trackingToken: string;
+  salesChannel: SalesChannel;
+  buyerEmail: string | null;
+  notes: string;
+  currency: string;
+  totalAmount: number;
+  status: OrderStatus;
+  paymentMethod: string;
+  expiresAt: Date;
+  paidAt: Date | null;
+  cancelledAt: Date | null;
+  expiredAt: Date | null;
+  createdAt: Date;
+  items: SellerOrderItemRecord[];
+  events: OrderEventRecord[];
 }
 
 export interface OrderServiceConfig {
@@ -88,6 +153,27 @@ interface LockedCardInstanceRow {
   remainingGifts: number;
 }
 
+const ORDER_DETAIL_INCLUDE = {
+  items: {
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+    include: {
+      holderAccount: {
+        select: { inGameName: true },
+      },
+      ignHistory: {
+        orderBy: [{ changedAt: "asc" as const }, { id: "asc" as const }],
+      },
+    },
+  },
+  events: {
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+  },
+} satisfies Prisma.OrderInclude;
+
+type PrismaOrderDetail = Prisma.OrderGetPayload<{
+  include: typeof ORDER_DETAIL_INCLUDE;
+}>;
+
 function generateOrderCode(now: Date): string {
   const yy = String(now.getUTCFullYear()).slice(-2);
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
@@ -100,36 +186,77 @@ function generateTrackingToken(): string {
   return randomBytes(24).toString("hex");
 }
 
+function mapEvents(
+  events: PrismaOrderDetail["events"],
+): OrderEventRecord[] {
+  return events.map((event) => ({
+    id: event.id,
+    orderItemId: event.orderItemId,
+    eventType: event.eventType,
+    message: event.message,
+    createdAt: event.createdAt,
+  }));
+}
+
+function mapIgnHistory(
+  entries: PrismaOrderDetail["items"][number]["ignHistory"],
+): OrderItemIgnHistoryRecord[] {
+  return entries.map((entry) => ({
+    id: entry.id,
+    previousIgn: entry.previousIgn,
+    newIgn: entry.newIgn,
+    changedAt: entry.changedAt,
+  }));
+}
+
 function mapPublicOrder(
-  row: {
-    id: string;
-    orderCode: string;
-    trackingToken: string;
-    salesChannel: SalesChannel;
-    buyerEmail: string | null;
-    notes: string;
-    currency: string;
-    totalAmount: number;
-    status: OrderStatus;
-    paymentMethod: string;
-    expiresAt: Date;
-    paidAt: Date | null;
-    cancelledAt: Date | null;
-    expiredAt: Date | null;
-    createdAt: Date;
-    items: Array<{
-      id: string;
-      profileCardId: string;
-      cardTitleSnapshot: string;
-      gameServer: PrismaGameServer;
-      unitPrice: number;
-      currency: string;
-      buyerIgn: string;
-      status: OrderItemStatus;
-    }>;
-  },
+  row: PrismaOrderDetail,
   vietqrConfig: VietQrBankConfig,
 ): PublicOrderRecord {
+  const revealHolders = isHolderAccountRevealAllowed(row.status);
+
+  return {
+    id: row.id,
+    orderCode: row.orderCode,
+    trackingToken: row.trackingToken,
+    salesChannel: row.salesChannel,
+    buyerEmail: row.buyerEmail,
+    notes: row.notes,
+    currency: row.currency,
+    totalAmount: row.totalAmount,
+    status: row.status,
+    paymentMethod: row.paymentMethod,
+    expiresAt: row.expiresAt,
+    paidAt: row.paidAt,
+    cancelledAt: row.cancelledAt,
+    expiredAt: row.expiredAt,
+    createdAt: row.createdAt,
+    holderAccountsRevealed: revealHolders,
+    items: row.items.map((item) => ({
+      id: item.id,
+      profileCardId: item.profileCardId,
+      cardTitleSnapshot: item.cardTitleSnapshot,
+      gameServer: fromPrismaGameServer(item.gameServer),
+      unitPrice: item.unitPrice,
+      currency: item.currency,
+      buyerIgn: item.buyerIgn,
+      status: item.status,
+      holderAccountIgn: revealHolders ? item.holderAccount.inGameName : null,
+      canEditBuyerIgn: isBuyerIgnEditable(row.status, item.status),
+      ignHistory: mapIgnHistory(item.ignHistory),
+    })),
+    events: mapEvents(row.events),
+    paymentInstructions:
+      row.status === "PENDING_PAYMENT" && row.paymentMethod === "VIETQR"
+        ? buildVietQrPaymentInstructions(
+            { orderCode: row.orderCode, amountVnd: row.totalAmount },
+            vietqrConfig,
+          )
+        : null,
+  };
+}
+
+function mapSellerOrder(row: PrismaOrderDetail): SellerOrderRecord {
   return {
     id: row.id,
     orderCode: row.orderCode,
@@ -149,20 +276,18 @@ function mapPublicOrder(
     items: row.items.map((item) => ({
       id: item.id,
       profileCardId: item.profileCardId,
+      cardInstanceId: item.cardInstanceId,
+      holderAccountId: item.holderAccountId,
+      holderAccountIgn: item.holderAccount.inGameName,
       cardTitleSnapshot: item.cardTitleSnapshot,
       gameServer: fromPrismaGameServer(item.gameServer),
       unitPrice: item.unitPrice,
       currency: item.currency,
       buyerIgn: item.buyerIgn,
       status: item.status,
+      ignHistory: mapIgnHistory(item.ignHistory),
     })),
-    paymentInstructions:
-      row.status === "PENDING_PAYMENT" && row.paymentMethod === "VIETQR"
-        ? buildVietQrPaymentInstructions(
-            { orderCode: row.orderCode, amountVnd: row.totalAmount },
-            vietqrConfig,
-          )
-        : null,
+    events: mapEvents(row.events),
   };
 }
 
@@ -226,6 +351,16 @@ export class OrderService {
         expiredAt: now,
         updatedAt: now,
       },
+    });
+
+    await tx.orderEvent.createMany({
+      data: orderIds.map((orderId) => ({
+        orderId,
+        orderItemId: null,
+        eventType: "ORDER_EXPIRED",
+        message: "15-minute Stock Reservation expired and stock was released.",
+        createdAt: now,
+      })),
     });
 
     return updated.count;
@@ -298,7 +433,6 @@ export class OrderService {
         }
       }
 
-      // Compute mutable in-transaction unreserved gifts per locked CardInstance
       const availablePool = lockedInstances.map((inst) => ({
         ...inst,
         available: computeUnreservedGifts(
@@ -371,7 +505,6 @@ export class OrderService {
         },
       });
 
-      const createdItems = [];
       for (const alloc of allocations) {
         const orderItem = await tx.orderItem.create({
           data: {
@@ -401,14 +534,22 @@ export class OrderService {
             updatedAt: now,
           },
         });
-
-        createdItems.push(orderItem);
       }
 
-      return {
-        ...order,
-        items: createdItems,
-      };
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          orderItemId: null,
+          eventType: "ORDER_CREATED",
+          message: "Order created with 15-minute Stock Reservation awaiting VietQR payment.",
+          createdAt: now,
+        },
+      });
+
+      return tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: ORDER_DETAIL_INCLUDE,
+      });
     });
 
     const trackingUrl = `${this.config.publicBaseUrl.replace(/\/+$/, "")}/orders/${createdOrder.trackingToken}`;
@@ -446,14 +587,119 @@ export class OrderService {
 
     const row = await this.prisma.order.findUnique({
       where: { trackingToken: parsedToken.data },
-      include: {
-        items: {
-          orderBy: { createdAt: "asc" },
-        },
-      },
+      include: ORDER_DETAIL_INCLUDE,
     });
 
     return row ? mapPublicOrder(row, this.config.vietqr) : null;
+  }
+
+  async lookupOrderByEmailAndCode(
+    input: GuestOrderLookupInput,
+  ): Promise<PublicOrderRecord | null> {
+    const parsed = guestOrderLookupSchema.parse(input);
+    await this.expireOverdueOrders();
+
+    const row = await this.prisma.order.findUnique({
+      where: { orderCode: parsed.orderCode },
+      include: ORDER_DETAIL_INCLUDE,
+    });
+
+    if (!row || !row.buyerEmail) {
+      return null;
+    }
+
+    if (row.buyerEmail.toLowerCase() !== parsed.email) {
+      return null;
+    }
+
+    return mapPublicOrder(row, this.config.vietqr);
+  }
+
+  async updateOrderItemBuyerIgnByTrackingToken(
+    token: string,
+    orderItemId: string,
+    input: UpdateBuyerIgnInput,
+  ): Promise<PublicOrderRecord> {
+    const validToken = trackingTokenSchema.parse(token);
+    const validItemId = entityIdSchema.parse(orderItemId);
+    const parsed = updateBuyerIgnSchema.parse(input);
+    const now = this.clock.now();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.expireOverdueOrders(tx);
+
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "order"
+        WHERE "trackingToken" = ${validToken}
+        FOR UPDATE
+      `;
+
+      if (locked.length === 0) {
+        throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
+      }
+
+      const order = await tx.order.findUniqueOrThrow({
+        where: { id: locked[0]!.id },
+        include: ORDER_DETAIL_INCLUDE,
+      });
+
+      const targetItem = order.items.find((item) => item.id === validItemId);
+      if (!targetItem) {
+        throw new OrderError(
+          "ORDER_ITEM_NOT_FOUND",
+          "Order Item not found in this Order.",
+        );
+      }
+
+      if (!isBuyerIgnEditable(order.status, targetItem.status)) {
+        throw new OrderError(
+          "BUYER_IGN_LOCKED",
+          `Buyer IGN cannot be edited once an Order Item is ${targetItem.status}.`,
+        );
+      }
+
+      if (targetItem.buyerIgn === parsed.buyerIgn) {
+        return order;
+      }
+
+      const previousIgn = targetItem.buyerIgn;
+
+      await tx.orderItem.update({
+        where: { id: targetItem.id },
+        data: {
+          buyerIgn: parsed.buyerIgn,
+          updatedAt: now,
+        },
+      });
+
+      await tx.orderItemIgnHistory.create({
+        data: {
+          orderId: order.id,
+          orderItemId: targetItem.id,
+          previousIgn,
+          newIgn: parsed.buyerIgn,
+          changedAt: now,
+        },
+      });
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          orderItemId: targetItem.id,
+          eventType: "BUYER_IGN_UPDATED",
+          message: `Buyer IGN updated for ${targetItem.cardTitleSnapshot} (${fromPrismaGameServer(targetItem.gameServer)}): "${previousIgn}" → "${parsed.buyerIgn}".`,
+          createdAt: now,
+        },
+      });
+
+      return tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: ORDER_DETAIL_INCLUDE,
+      });
+    });
+
+    return mapPublicOrder(updated, this.config.vietqr);
   }
 
   async cancelUnpaidOrderByTrackingToken(
@@ -465,14 +711,20 @@ export class OrderService {
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.expireOverdueOrders(tx);
 
-      const existing = await tx.order.findUnique({
-        where: { trackingToken: validToken },
-        include: { items: { orderBy: { createdAt: "asc" } } },
-      });
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "order"
+        WHERE "trackingToken" = ${validToken}
+        FOR UPDATE
+      `;
 
-      if (!existing) {
+      if (locked.length === 0) {
         throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
       }
+
+      const existing = await tx.order.findUniqueOrThrow({
+        where: { id: locked[0]!.id },
+      });
 
       if (existing.status !== "PENDING_PAYMENT") {
         throw new OrderError(
@@ -498,6 +750,16 @@ export class OrderService {
         },
       });
 
+      await tx.orderEvent.create({
+        data: {
+          orderId: existing.id,
+          orderItemId: null,
+          eventType: "ORDER_CANCELLED",
+          message: "Order cancelled by Buyer and Stock Reservations released.",
+          createdAt: now,
+        },
+      });
+
       return tx.order.update({
         where: { id: existing.id },
         data: {
@@ -505,12 +767,33 @@ export class OrderService {
           cancelledAt: now,
           updatedAt: now,
         },
-        include: {
-          items: { orderBy: { createdAt: "asc" } },
-        },
+        include: ORDER_DETAIL_INCLUDE,
       });
     });
 
     return mapPublicOrder(updated, this.config.vietqr);
+  }
+
+  async listSellerOrders(): Promise<SellerOrderRecord[]> {
+    await this.expireOverdueOrders();
+
+    const rows = await this.prisma.order.findMany({
+      include: ORDER_DETAIL_INCLUDE,
+      orderBy: { createdAt: "desc" },
+    });
+
+    return rows.map(mapSellerOrder);
+  }
+
+  async getSellerOrderById(orderId: string): Promise<SellerOrderRecord | null> {
+    const validId = entityIdSchema.parse(orderId);
+    await this.expireOverdueOrders();
+
+    const row = await this.prisma.order.findUnique({
+      where: { id: validId },
+      include: ORDER_DETAIL_INCLUDE,
+    });
+
+    return row ? mapSellerOrder(row) : null;
   }
 }

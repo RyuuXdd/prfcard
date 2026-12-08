@@ -16,6 +16,7 @@ import { redirect } from "@/i18n/navigation";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
 import { createInventoryService } from "@/modules/inventory/inventory.factory";
+import { createOrderService } from "@/modules/orders/order.factory";
 import { createPaymentService } from "@/modules/payments/payment.factory";
 
 export const dynamic = "force-dynamic";
@@ -40,14 +41,22 @@ export default async function SellerBackofficePage({
   const catalog = createCatalogService();
   const inventory = createInventoryService();
   const payments = createPaymentService();
-  const [cards, tags, holderAccounts, cardInstances, paymentReviewOrders] =
-    await Promise.all([
-      catalog.listSellerProfileCards({ includeArchived: true }),
-      catalog.listTags(),
-      inventory.listHolderAccounts({ includeArchived: true }),
-      inventory.listCardInstances({ includeArchived: true }),
-      payments.listPaymentReviewOrders({ includeResolved: true }),
-    ]);
+  const orders = createOrderService();
+  const [
+    cards,
+    tags,
+    holderAccounts,
+    cardInstances,
+    paymentReviewOrders,
+    sellerOrders,
+  ] = await Promise.all([
+    catalog.listSellerProfileCards({ includeArchived: true }),
+    catalog.listTags(),
+    inventory.listHolderAccounts({ includeArchived: true }),
+    inventory.listCardInstances({ includeArchived: true }),
+    payments.listPaymentReviewOrders({ includeResolved: true }),
+    orders.listSellerOrders(),
+  ]);
 
   const serializedReviews = paymentReviewOrders.map((order) => ({
     ...order,
@@ -61,6 +70,26 @@ export default async function SellerBackofficePage({
       ...tx,
       transactionDate: tx.transactionDate.toISOString(),
       receivedAt: tx.receivedAt.toISOString(),
+    })),
+  }));
+
+  const serializedSellerOrders = sellerOrders.map((order) => ({
+    ...order,
+    expiresAt: order.expiresAt.toISOString(),
+    paidAt: order.paidAt ? order.paidAt.toISOString() : null,
+    cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
+    expiredAt: order.expiredAt ? order.expiredAt.toISOString() : null,
+    createdAt: order.createdAt.toISOString(),
+    items: order.items.map((item) => ({
+      ...item,
+      ignHistory: item.ignHistory.map((entry) => ({
+        ...entry,
+        changedAt: entry.changedAt.toISOString(),
+      })),
+    })),
+    events: order.events.map((event) => ({
+      ...event,
+      createdAt: event.createdAt.toISOString(),
     })),
   }));
 
@@ -115,6 +144,7 @@ export default async function SellerBackofficePage({
           initialHolderAccounts={holderAccounts}
           initialCardInstances={cardInstances}
           initialPaymentReviewOrders={serializedReviews}
+          initialSellerOrders={serializedSellerOrders}
         />
       </main>
     </div>

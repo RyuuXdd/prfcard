@@ -1,7 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Clock, QrCode, ShieldCheck, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  History,
+  Lock,
+  Pencil,
+  QrCode,
+  ShieldCheck,
+  UserCheck,
+  X,
+  XCircle,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,19 +24,43 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { readApiErrorMessage } from "@/lib/http-client";
 import { formatVnd } from "@/modules/catalog/catalog.schemas";
-import type { PublicOrderRecord } from "@/modules/orders/order.service";
+import type {
+  OrderEventRecord,
+  OrderItemIgnHistoryRecord,
+  PublicOrderItemRecord,
+  PublicOrderRecord,
+} from "@/modules/orders/order.service";
+
+export interface SerializedIgnHistory
+  extends Omit<OrderItemIgnHistoryRecord, "changedAt"> {
+  changedAt: string;
+}
+
+export interface SerializedOrderEvent
+  extends Omit<OrderEventRecord, "createdAt"> {
+  createdAt: string;
+}
+
+export interface SerializedPublicOrderItem
+  extends Omit<PublicOrderItemRecord, "ignHistory"> {
+  ignHistory: SerializedIgnHistory[];
+}
 
 export interface SerializedPublicOrder
   extends Omit<
     PublicOrderRecord,
-    "expiresAt" | "paidAt" | "cancelledAt" | "expiredAt" | "createdAt"
+    "expiresAt" | "paidAt" | "cancelledAt" | "expiredAt" | "createdAt" | "items" | "events"
   > {
   expiresAt: string;
   paidAt: string | null;
   cancelledAt: string | null;
   expiredAt: string | null;
   createdAt: string;
+  items: SerializedPublicOrderItem[];
+  events: SerializedOrderEvent[];
 }
 
 function formatRemainingCountdown(ms: number): string {
@@ -43,6 +79,9 @@ export function OrderPaymentClient({
   const [order, setOrder] = React.useState<SerializedPublicOrder>(initialOrder);
   const [remainingMs, setRemainingMs] = React.useState<number | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
+  const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
+  const [editingIgnValue, setEditingIgnValue] = React.useState("");
+  const [savingItemId, setSavingItemId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const refreshOrder = React.useCallback(async () => {
@@ -93,13 +132,10 @@ export function OrderPaymentClient({
       );
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
         if (response.status === 409) {
           await refreshOrder();
         }
-        setError(body.error ?? t("cancelFailed"));
+        setError(await readApiErrorMessage(response, t("cancelFailed")));
         return;
       }
 
@@ -111,6 +147,72 @@ export function OrderPaymentClient({
       setCancelling(false);
     }
   };
+
+  const handleStartEditIgn = (item: SerializedPublicOrderItem) => {
+    setError(null);
+    setEditingItemId(item.id);
+    setEditingIgnValue(item.buyerIgn);
+  };
+
+  const handleSaveIgn = async (itemId: string) => {
+    setError(null);
+    setSavingItemId(itemId);
+
+    try {
+      const response = await fetch(
+        `/api/orders/${order.trackingToken}/items/${itemId}/buyer-ign`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ buyerIgn: editingIgnValue }),
+        },
+      );
+
+      if (!response.ok) {
+        if (response.status === 409) {
+          await refreshOrder();
+        }
+        setError(await readApiErrorMessage(response, t("ignUpdateFailed")));
+        return;
+      }
+
+      const data = (await response.json()) as { order: SerializedPublicOrder };
+      setOrder(data.order);
+      setEditingItemId(null);
+      setEditingIgnValue("");
+    } catch {
+      setError(t("ignUpdateFailed"));
+    } finally {
+      setSavingItemId(null);
+    }
+  };
+
+  const revealedHolderAccounts = React.useMemo(() => {
+    if (!order.holderAccountsRevealed) {
+      return [];
+    }
+    const grouped = new Map<
+      string,
+      { gameServer: string; holderAccountIgn: string; cards: string[] }
+    >();
+    for (const item of order.items) {
+      if (!item.holderAccountIgn) {
+        continue;
+      }
+      const key = `${item.gameServer}::${item.holderAccountIgn}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.cards.push(item.cardTitleSnapshot);
+      } else {
+        grouped.set(key, {
+          gameServer: item.gameServer,
+          holderAccountIgn: item.holderAccountIgn,
+          cards: [item.cardTitleSnapshot],
+        });
+      }
+    }
+    return [...grouped.values()];
+  }, [order.holderAccountsRevealed, order.items]);
 
   return (
     <div className="space-y-6">
@@ -150,6 +252,7 @@ export function OrderPaymentClient({
       {error ? (
         <div
           role="alert"
+          data-testid="order-error-alert"
           className="flex items-start gap-2.5 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-foreground"
         >
           <AlertCircle
@@ -188,6 +291,48 @@ export function OrderPaymentClient({
         <Card data-testid="paid-order-notice">
           <CardContent className="pt-6 text-sm text-foreground">
             {t("paidNotice")}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {order.holderAccountsRevealed && revealedHolderAccounts.length > 0 ? (
+        <Card
+          data-testid="holder-reveal-card"
+          className="border-primary/50 bg-primary/10"
+        >
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <UserCheck
+                className="h-5 w-5 text-secondary"
+                aria-hidden="true"
+              />
+              <CardTitle>{t("holderRevealTitle")}</CardTitle>
+            </div>
+            <CardDescription>{t("holderRevealSubtitle")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <ul className="space-y-2">
+              {revealedHolderAccounts.map((entry) => (
+                <li
+                  key={`${entry.gameServer}-${entry.holderAccountIgn}`}
+                  data-testid={`revealed-holder-${entry.holderAccountIgn}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/70 px-4 py-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="default">{entry.gameServer}</Badge>
+                    <span className="font-mono text-base font-bold text-foreground">
+                      {entry.holderAccountIgn}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {entry.cards.join(", ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              {t("holderRevealInstructions")}
+            </p>
           </CardContent>
         </Card>
       ) : null}
@@ -288,35 +433,178 @@ export function OrderPaymentClient({
         </CardHeader>
         <CardContent>
           <ul className="divide-y divide-border/50">
-            {order.items.map((item) => (
-              <li
-                key={item.id}
-                data-testid={`order-item-${item.buyerIgn}`}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-foreground">
-                      {item.cardTitleSnapshot}
-                    </span>
-                    <Badge variant="default">{item.gameServer}</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {t("buyerIgnLabel")}:{" "}
-                    <span className="font-medium text-foreground">
-                      {item.buyerIgn}
-                    </span>
-                  </p>
-                </div>
+            {order.items.map((item) => {
+              const isEditing = editingItemId === item.id;
+              const isSaving = savingItemId === item.id;
 
-                <span className="text-sm font-semibold text-foreground">
-                  {formatVnd(item.unitPrice)}
-                </span>
-              </li>
-            ))}
+              return (
+                <li
+                  key={item.id}
+                  data-testid={`order-item-${item.buyerIgn}`}
+                  className="space-y-3 py-4 first:pt-0 last:pb-0"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-foreground">
+                          {item.cardTitleSnapshot}
+                        </span>
+                        <Badge variant="default">{item.gameServer}</Badge>
+                        <Badge
+                          variant="outline"
+                          data-testid={`item-status-${item.id}`}
+                        >
+                          {t(`itemStatus.${item.status}`)}
+                        </Badge>
+                      </div>
+
+                      {item.holderAccountIgn ? (
+                        <p
+                          className="text-xs text-muted-foreground"
+                          data-testid={`item-holder-ign-${item.id}`}
+                        >
+                          {t("holderAccountLabel")}:{" "}
+                          <strong className="font-mono text-secondary">
+                            {item.holderAccountIgn}
+                          </strong>
+                        </p>
+                      ) : null}
+
+                      {isEditing ? (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <Input
+                            value={editingIgnValue}
+                            onChange={(event) =>
+                              setEditingIgnValue(event.target.value)
+                            }
+                            maxLength={60}
+                            aria-label={t("buyerIgnLabel")}
+                            data-testid={`edit-ign-input-${item.id}`}
+                            className="h-9 max-w-xs"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isSaving}
+                            data-testid={`save-ign-btn-${item.id}`}
+                            onClick={() => void handleSaveIgn(item.id)}
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {isSaving ? t("savingIgn") : t("saveIgnButton")}
+                            </span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isSaving}
+                            onClick={() => {
+                              setEditingItemId(null);
+                              setEditingIgnValue("");
+                            }}
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{t("cancelEditIgn")}</span>
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span>
+                            {t("buyerIgnLabel")}:{" "}
+                            <span
+                              className="font-medium text-foreground"
+                              data-testid={`item-buyer-ign-${item.id}`}
+                            >
+                              {item.buyerIgn}
+                            </span>
+                          </span>
+                          {item.canEditBuyerIgn ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              data-testid={`edit-ign-btn-${item.id}`}
+                              onClick={() => handleStartEditIgn(item)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              <Pencil
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
+                              <span>{t("editIgnButton")}</span>
+                            </Button>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                              data-testid={`ign-locked-${item.id}`}
+                            >
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              <span>{t("ignLockedLabel")}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {item.ignHistory.length > 0 ? (
+                        <div
+                          className="rounded-lg border border-border/40 bg-background/40 px-3 py-2 text-[11px] text-muted-foreground"
+                          data-testid={`item-ign-history-${item.id}`}
+                        >
+                          <p className="font-semibold text-foreground">
+                            {t("ignHistoryTitle")}
+                          </p>
+                          <ul className="mt-1 space-y-0.5">
+                            {item.ignHistory.map((entry) => (
+                              <li key={entry.id} className="tabular-nums">
+                                {entry.previousIgn} →{" "}
+                                <strong className="text-foreground">
+                                  {entry.newIgn}
+                                </strong>{" "}
+                                ({new Date(entry.changedAt).toLocaleString()})
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <span className="text-sm font-semibold text-foreground">
+                      {formatVnd(item.unitPrice)}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </CardContent>
       </Card>
+
+      {order.events.length > 0 ? (
+        <Card data-testid="order-events-timeline">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <History className="h-5 w-5 text-secondary" aria-hidden="true" />
+              <CardTitle className="text-base">{t("timelineTitle")}</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-3 text-sm">
+              {order.events.map((event) => (
+                <li
+                  key={event.id}
+                  className="flex flex-wrap items-baseline justify-between gap-2 border-l-2 border-primary/50 pl-3"
+                >
+                  <span className="text-foreground">{event.message}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {new Date(event.createdAt).toLocaleString()}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }
