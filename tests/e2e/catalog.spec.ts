@@ -72,7 +72,7 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     await page.getByTestId("card-price-vnd-input").fill("320000");
     await page
       .getByTestId("card-description-input")
-      .fill("Exclusive pre-made Epic Seven card.");
+      .fill("Exclusive pre-made Profile Card.");
     await page.getByTestId("card-inline-tags-input").fill(inlineTag);
     await page.getByTestId("card-image-input").setInputFiles({
       name: "preview.png",
@@ -123,12 +123,24 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     await expect(viCard.getByTestId("price-vnd")).toHaveText("350,000 VND");
     expect(await viCard.textContent()).not.toContain("≈");
 
-    // Filter by inline Tag
-    await page.getByTestId(`tag-filter-${tagSlug}`).click();
+    // Filter by inline Tag (expand collapsed tag list if needed) without scrolling back to top
+    const tagButton = page.getByTestId(`tag-filter-${tagSlug}`);
+    if ((await tagButton.count()) === 0) {
+      await page.getByTestId("tag-filter-toggle-expand").click();
+    }
+    await expect(tagButton).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 120));
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await tagButton.click();
     await expect(page).toHaveURL(new RegExp(`tag=${tagSlug}`));
     await expect(
       page.getByTestId(`catalog-card-${updatedCardSlug}`),
     ).toBeVisible();
+    if (scrollBefore > 0) {
+      const scrollAfter = await page.evaluate(() => window.scrollY);
+      expect(scrollAfter).toBeGreaterThan(0);
+    }
 
     // Open detail page and verify dual prices + served watermarked WebP image
     await page.getByTestId(`catalog-card-${updatedCardSlug}`).click();

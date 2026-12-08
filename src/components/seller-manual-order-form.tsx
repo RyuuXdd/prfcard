@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { readApiErrorMessage } from "@/lib/http-client";
 import {
   isZeroDecimalCurrency,
@@ -52,7 +53,7 @@ export function SellerManualOrderForm({
   const [unitPriceInput, setUnitPriceInput] = React.useState(() =>
     activeCards[0] ? (activeCards[0].priceUsdCents / 100).toFixed(2) : "",
   );
-  const [paymentMethod, setPaymentMethod] = React.useState("PayPal");
+  const [paymentMethod, setPaymentMethod] = React.useState("Wise");
   const [notes, setNotes] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -160,7 +161,7 @@ export function SellerManualOrderForm({
     <Card data-testid="manual-order-form-card">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <PlusCircle className="h-5 w-5 text-secondary" aria-hidden="true" />
+          <PlusCircle className="size-5 text-highlight" aria-hidden="true" />
           <CardTitle>{t("title")}</CardTitle>
         </div>
         <CardDescription>{t("subtitle")}</CardDescription>
@@ -174,10 +175,10 @@ export function SellerManualOrderForm({
               <div
                 role="alert"
                 data-testid="manual-order-error"
-                className="flex items-start gap-2.5 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-foreground"
+                className="flex items-start gap-2.5 rounded-xl border border-destructive/50 bg-destructive/15 px-4 py-3 text-sm text-foreground"
               >
                 <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-destructive"
+                  className="mt-0.5 size-4 shrink-0 text-destructive"
                   aria-hidden="true"
                 />
                 <span>{error}</span>
@@ -187,18 +188,17 @@ export function SellerManualOrderForm({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5">
                 <Label htmlFor="manual-channel">{t("salesChannelLabel")}</Label>
-                <select
+                <Select
                   id="manual-channel"
                   value={salesChannel}
                   onChange={(e) =>
                     setSalesChannel(e.target.value as "DISCORD" | "OTHER")
                   }
                   data-testid="manual-channel-select"
-                  className="flex h-10 w-full rounded-lg border border-border bg-background/80 px-3 text-sm text-foreground"
                 >
                   <option value="DISCORD">DISCORD</option>
                   <option value="OTHER">OTHER</option>
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -245,7 +245,7 @@ export function SellerManualOrderForm({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="manual-card">{t("profileCardLabel")}</Label>
-                <select
+                <Select
                   id="manual-card"
                   value={profileCardId}
                   onChange={(e) => {
@@ -253,24 +253,22 @@ export function SellerManualOrderForm({
                     handleCardOrCurrencyPreset(e.target.value, currency);
                   }}
                   data-testid="manual-card-select"
-                  className="flex h-10 w-full rounded-lg border border-border bg-background/80 px-3 text-sm text-foreground"
                 >
                   {activeCards.map((card) => (
                     <option key={card.id} value={card.id}>
                       {card.title}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="manual-server">{t("gameServerLabel")}</Label>
-                <select
+                <Select
                   id="manual-server"
                   value={gameServer}
                   onChange={(e) => setGameServer(e.target.value as GameServer)}
                   data-testid="manual-server-select"
-                  className="flex h-10 w-full rounded-lg border border-border bg-background/80 px-3 text-sm text-foreground"
                 >
                   {GAME_SERVERS.map((server) => (
                     <option key={server} value={server}>
@@ -280,7 +278,7 @@ export function SellerManualOrderForm({
                         : ""}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -390,9 +388,10 @@ export function SellerManualOrderForm({
             <Button
               type="submit"
               disabled={submitting}
+              aria-busy={submitting}
               data-testid="manual-order-submit-btn"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="size-4" aria-hidden="true" />
               <span>{submitting ? t("creating") : t("createButton")}</span>
             </Button>
           </form>

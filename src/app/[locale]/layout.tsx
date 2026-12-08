@@ -1,30 +1,24 @@
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/500.css";
+import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/be-vietnam-pro/700.css";
+import "@fontsource/chakra-petch/600.css";
+import "@fontsource/chakra-petch/700.css";
+
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, Chakra_Petch } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { CartProvider } from "@/components/cart/cart-provider";
+import { SkipLink } from "@/components/layout/skip-link";
+import { Providers } from "@/components/providers";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
-const chakraPetch = Chakra_Petch({
-  subsets: ["latin", "vietnamese"],
-  weight: ["500", "600", "700"],
-  variable: "--font-chakra-petch",
-  display: "swap",
-});
-
-const beVietnamPro = Be_Vietnam_Pro({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-be-vietnam-pro",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "prfcard — Epic Seven Profile Card Storefront",
+  title: "prfcard — Profile Card Storefront",
   description:
-    "Pre-made Epic Seven Profile Cards delivered via In-Game Gift across Asia, Global, Japan, Europe, Korea, and Foundry.",
+    "Pre-made Profile Cards delivered via In-Game Gift across Asia, Global, Japan, Europe, Korea, and Foundry.",
 };
 
 export function generateStaticParams() {
@@ -48,13 +42,15 @@ export default async function LocaleLayout({
   const messages = await getMessages();
 
   return (
-    <html
-      lang={locale}
-      className={`${chakraPetch.variable} ${beVietnamPro.variable}`}
-    >
-      <body className="antialiased selection:bg-primary/40 selection:text-white">
+    <html lang={locale} suppressHydrationWarning>
+      <body className="min-h-screen antialiased selection:bg-primary/30 selection:text-foreground">
         <NextIntlClientProvider messages={messages}>
-          <CartProvider>{children}</CartProvider>
+          <Providers>
+            <CartProvider>
+              <SkipLink />
+              {children}
+            </CartProvider>
+          </Providers>
         </NextIntlClientProvider>
       </body>
     </html>

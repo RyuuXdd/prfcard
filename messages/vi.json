@@ -1,12 +1,13 @@
 {
   "brand": {
     "name": "prfcard",
-    "tagline": "Profile Card Epic Seven làm sẵn, giao trực tiếp qua In-Game Gift"
+    "tagline": "Profile Card làm sẵn, giao trực tiếp qua In-Game Gift"
   },
   "nav": {
     "storefront": "Cửa hàng",
     "catalog": "Danh mục",
     "trackOrder": "Tra cứu đơn hàng",
+    "account": "Đơn hàng của tôi",
     "sellerPortal": "Quản trị Seller",
     "languageLabel": "Ngôn ngữ",
     "english": "EN",
@@ -14,6 +15,9 @@
   },
   "header": {
     "primaryNav": "Điều hướng chính",
+    "openMenu": "Mở menu điều hướng",
+    "menuTitle": "Điều hướng",
+    "menuDescription": "Xem Profile Card, tra cứu đơn hàng hoặc quản lý tài khoản.",
     "toggleTheme": "Chuyển chế độ màu",
     "switchToLight": "Chuyển sang chế độ sáng",
     "switchToDark": "Chuyển sang chế độ tối",
@@ -21,27 +25,30 @@
   },
   "common": {
     "skipToContent": "Bỏ qua đến nội dung chính",
-    "browseCards": "Xem danh mục Profile Card"
+    "browseCards": "Xem danh mục Profile Card",
+    "close": "Đóng"
   },
   "states": {
     "notFoundTitle": "Không tìm thấy trang",
     "notFoundDescription": "Profile Card hoặc trang bạn yêu cầu không tồn tại."
   },
   "footer": {
-    "storefrontSummary": "Cửa hàng Profile Card Epic Seven đơn người bán, giao trực tiếp qua In-Game Gift.",
+    "storefrontSummary": "Cửa hàng Profile Card đơn người bán, giao trực tiếp qua In-Game Gift.",
     "privacyNote": "IGN Holder Account chỉ được hiển thị sau khi thanh toán thành công.",
     "internationalTitle": "Đặt làm riêng & Thanh toán quốc tế",
-    "internationalBody": "Muốn đặt thiết kế riêng hoặc thanh toán ngoài VietQR? Liên hệ trực tiếp Seller qua Discord.",
-    "discordCta": "Liên hệ Seller qua Discord"
+    "internationalBody": "Muốn đặt thiết kế riêng hoặc thanh toán ngoài VietQR (Wise, SWIFT Transfer)? Liên hệ trực tiếp Seller qua Discord.",
+    "discordCta": "Liên hệ Seller qua Discord",
+    "galleryCta": "Gallery"
   },
   "home": {
-    "badge": "Cửa hàng Profile Card Epic Seven",
-    "heroTitle": "Profile Card Epic Seven làm sẵn, giao trực tiếp trong game",
+    "badge": "Cửa hàng Profile Card",
+    "heroTitle": "Profile Card làm sẵn, giao trực tiếp trong game",
     "heroSubtitle": "Duyệt các mẫu thiết kế có sẵn cho 6 server Asia, Global, Japan, Europe, Korea và Foundry. Đặt mua nhanh không cần nhắn tin dài dòng.",
     "serversTitle": "Các Game Server hỗ trợ",
     "discordCardTitle": "Đặt làm riêng & Thanh toán quốc tế",
-    "discordCardBody": "Muốn đặt thiết kế Profile Card riêng hoặc thanh toán ngoài VietQR (PayPal, Wise...)? Liên hệ trực tiếp với Seller qua Discord.",
-    "discordCta": "Liên hệ Seller qua Discord"
+    "discordCardBody": "Muốn đặt thiết kế Profile Card riêng hoặc thanh toán ngoài VietQR (Wise, SWIFT Transfer)? Liên hệ trực tiếp với Seller qua Discord.",
+    "discordCta": "Liên hệ Seller qua Discord",
+    "galleryCta": "Gallery"
   },
   "catalog": {
     "sectionTitle": "Danh mục Profile Card",
@@ -49,6 +56,8 @@
     "searchButton": "Tìm kiếm",
     "clearFilters": "Xóa bộ lọc",
     "allTags": "Tất cả Tag",
+    "showMoreTags": "Xem thêm (+{count})",
+    "showLessTags": "Thu gọn",
     "allServers": "Tất cả Server",
     "serversFilterLabel": "Lọc theo Game Server",
     "availableServersLabel": "Game Server đang có hàng",
@@ -61,7 +70,7 @@
     "emptyTitle": "Không tìm thấy Profile Card phù hợp",
     "emptyBody": "Hãy thử xóa từ khóa hoặc chọn Tag khác.",
     "emptyStoreTitle": "Chưa có Profile Card nào được đăng",
-    "emptyStoreBody": "Hãy quay lại sau để xem các mẫu Profile Card Epic Seven mới.",
+    "emptyStoreBody": "Hãy quay lại sau để xem các mẫu Profile Card mới.",
     "internationalLabel": "International",
     "vietqrLabel": "VietQR",
     "viewDetails": "Xem chi tiết",
@@ -71,10 +80,21 @@
     "tagsLabel": "Tags",
     "pricingNote": "Hai mức giá cố định độc lập theo phương thức thanh toán. Đơn quốc tế liên hệ trực tiếp Seller qua Discord.",
     "internationalCta": "Đặt mua quốc tế qua Discord",
+    "galleryCta": "Gallery",
     "quantityLabel": "Số lượng",
+    "decreaseQuantity": "Giảm số lượng",
+    "increaseQuantity": "Tăng số lượng",
+    "showingCount": "Đang hiển thị {count} Profile Card",
     "addToCart": "Thêm vào giỏ (VietQR)",
     "addedToCart": "Đã thêm vào giỏ",
-    "viewCart": "Tới giỏ hàng & Thanh toán"
+    "viewCart": "Tới giỏ hàng & Thanh toán",
+    "deliveryHeading": "Quy trình giao In-Game Gift",
+    "step1Title": "Chọn Game Server & thanh toán",
+    "step1Body": "Chọn đúng Game Server mà tài khoản của bạn đang chơi và giữ chỗ.",
+    "step2Title": "Kết bạn trong game sau khi xác nhận",
+    "step2Body": "Sau khi xác nhận thanh toán, IGN Holder Account sẽ hiển thị trên trang theo dõi để bạn kết bạn trong game.",
+    "step3Title": "Nhận Profile Card qua In-Game Gift",
+    "step3Body": "Chấp nhận kết bạn và nhận Profile Card trực tiếp qua tính năng In-Game Gift."
   },
   "cart": {
     "title": "Giỏ hàng & Thanh toán nhanh",
@@ -94,7 +114,7 @@
     "guestAccountSignIn": "Đăng nhập Buyer",
     "ignsSectionTitle": "Tên nhân vật Buyer IGN (mỗi bản 1 ô)",
     "ignItemLabel": "{title} ({server}) — Bản #{index}",
-    "ignPlaceholder": "Nhập chính xác IGN Epic Seven",
+    "ignPlaceholder": "Nhập chính xác IGN trong game",
     "notesLabel": "Ghi chú đơn hàng (tùy chọn, tối đa 300 ký tự)",
     "notesPlaceholder": "Ghi chú thêm cho Seller nếu cần...",
     "submitButton": "Giữ chỗ 15 phút & Tạo mã VietQR",
@@ -143,7 +163,7 @@
       "REFUNDED": "Đã hoàn tiền"
     },
     "holderRevealTitle": "Holder Account được phân bổ & Hướng dẫn kết bạn",
-    "holderRevealSubtitle": "Thanh toán đã được xác nhận. Hãy kết bạn với các Holder Account bên dưới trên đúng Game Server trong Epic Seven để nhận In-Game Gift.",
+    "holderRevealSubtitle": "Thanh toán đã được xác nhận. Hãy kết bạn với các Holder Account bên dưới trên đúng Game Server trong game để nhận In-Game Gift.",
     "holderRevealInstructions": "Đảm bảo Buyer IGN khớp chính xác tên nhân vật trong game. Seller cũng có thể chủ động gửi lời mời kết bạn tới Buyer IGN của bạn.",
     "holderAccountLabel": "IGN Holder Account",
     "editIgnButton": "Sửa IGN",
@@ -186,7 +206,7 @@
     "registerTitle": "Tạo tài khoản Buyer",
     "registerSubtitle": "Đăng ký tài khoản Buyer tùy chọn. Sau khi xác minh email, mọi đơn hàng khách (guest) đã đặt trước đó bằng email này sẽ tự động gộp vào tài khoản của bạn.",
     "nameLabel": "Tên hiển thị",
-    "namePlaceholder": "vd: Người chơi Epic Seven",
+    "namePlaceholder": "vd: Alex Chen",
     "emailLabel": "Địa chỉ Email",
     "passwordLabel": "Mật khẩu (tối thiểu 8 ký tự)",
     "signInButton": "Đăng nhập",
@@ -260,7 +280,7 @@
     },
     "inventory": {
       "holdersTitle": "Quản lý Holder Account",
-      "holdersSubtitle": "Quản lý các tài khoản Epic Seven trên đủ 6 Game Server (hỗ trợ nhiều tài khoản trên cùng 1 server). IGN của Holder không bao giờ hiển thị trước khi thanh toán.",
+      "holdersSubtitle": "Quản lý các Holder Account trên đủ 6 Game Server (hỗ trợ nhiều tài khoản trên cùng 1 server). IGN của Holder không bao giờ hiển thị trước khi thanh toán.",
       "serverLabel": "Game Server",
       "ignLabel": "Tên nhân vật trong game (IGN)",
       "ignPlaceholder": "vd: RyuuAsiaMain",
@@ -324,7 +344,7 @@
       "unitPriceUsdLabel": "Đơn giá thỏa thuận (Số thập phân, vd: 15.00)",
       "unitPriceLabel": "Đơn giá thỏa thuận (Số nguyên)",
       "paymentMethodLabel": "Phương thức thanh toán",
-      "paymentMethodPlaceholder": "PayPal, Wise, Chuyển khoản...",
+      "paymentMethodPlaceholder": "Wise, SWIFT Transfer, Chuyển khoản...",
       "buyerIgnsLabel": "Buyer IGN (mỗi bản 1 ô)",
       "buyerIgnPlaceholder": "Buyer IGN cho Bản #{index}",
       "notesLabel": "Ghi chú đơn hàng (tùy chọn)",

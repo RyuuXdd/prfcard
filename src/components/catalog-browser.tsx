@@ -1,13 +1,24 @@
 "use client";
 
 import * as React from "react";
-import { Search, Server, Tag as TagIcon, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Search,
+  SearchX,
+  Server,
+  Tag as TagIcon,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
+import { PriceDisplay } from "@/components/price-display";
+import { EmptyState } from "@/components/shared/empty-state";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PriceDisplay } from "@/components/price-display";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
@@ -19,6 +30,8 @@ import {
   getAvailableServers,
   type GameServer,
 } from "@/shared/domain/game-server";
+
+const DEFAULT_VISIBLE_TAG_COUNT = 6;
 
 export interface CatalogBrowserProps {
   cards: ProfileCardRecord[];
@@ -38,6 +51,7 @@ export function CatalogBrowser({
   const t = useTranslations("catalog");
   const router = useRouter();
   const [query, setQuery] = React.useState(initialQuery);
+  const [tagsExpanded, setTagsExpanded] = React.useState(false);
 
   React.useEffect(() => {
     setQuery(initialQuery);
@@ -59,12 +73,37 @@ export function CatalogBrowser({
       params.set("server", nextServer);
     }
     const qs = params.toString();
-    router.push(qs ? `/?${qs}` : "/");
+    router.push(qs ? `/?${qs}` : "/", { scroll: false });
   };
+
+  const visibleTags = React.useMemo(() => {
+    if (tagsExpanded || tags.length <= DEFAULT_VISIBLE_TAG_COUNT) {
+      return tags;
+    }
+    const base = tags.slice(0, DEFAULT_VISIBLE_TAG_COUNT);
+    if (
+      initialTagSlug &&
+      !base.some((tag) => tag.slug === initialTagSlug)
+    ) {
+      const activeTag = tags.find((tag) => tag.slug === initialTagSlug);
+      if (activeTag) {
+        return [...base, activeTag];
+      }
+    }
+    return base;
+  }, [tags, tagsExpanded, initialTagSlug]);
+
+  const hiddenTagCount = Math.max(0, tags.length - visibleTags.length);
+  const canToggleTags = tags.length > DEFAULT_VISIBLE_TAG_COUNT;
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     navigateWithFilters(query, initialTagSlug, initialServer);
+  };
+
+  const handleClearFilters = () => {
+    setQuery("");
+    navigateWithFilters("", "", "");
   };
 
   const hasFilters =
@@ -75,13 +114,19 @@ export function CatalogBrowser({
   return (
     <section className="space-y-6" aria-labelledby="catalog-heading">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h2
+        <div className="space-y-1">
+          <h1
             id="catalog-heading"
-            className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
+            className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
           >
             {t("sectionTitle")}
-          </h2>
+          </h1>
+          <p
+            aria-live="polite"
+            className="text-sm text-muted-foreground tabular-nums"
+          >
+            {t("showingCount", { count: cards.length })}
+          </p>
         </div>
 
         <form
@@ -91,7 +136,7 @@ export function CatalogBrowser({
         >
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -111,7 +156,7 @@ export function CatalogBrowser({
         </form>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
         <div
           className="flex flex-wrap items-center gap-2"
           role="group"
@@ -123,13 +168,13 @@ export function CatalogBrowser({
             aria-pressed={initialServer === ""}
             data-testid="server-filter-all"
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               initialServer === ""
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
             )}
           >
-            <Server className="h-3 w-3" aria-hidden="true" />
+            <Server className="size-3.5" aria-hidden="true" />
             <span>{t("allServers")}</span>
           </button>
 
@@ -149,10 +194,10 @@ export function CatalogBrowser({
                 aria-pressed={active}
                 data-testid={`server-filter-${server.toLowerCase()}`}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   active
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                    : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
                 )}
               >
                 <span>{server}</span>
@@ -163,7 +208,7 @@ export function CatalogBrowser({
 
         {tags.length > 0 || hasFilters ? (
           <div
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3"
             role="group"
             aria-label={t("tagsLabel")}
           >
@@ -175,16 +220,16 @@ export function CatalogBrowser({
                   aria-pressed={initialTagSlug === ""}
                   data-testid="tag-filter-all"
                   className={cn(
-                    "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     initialTagSlug === ""
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                      ? "border-highlight bg-highlight/15 text-highlight"
+                      : "border-border bg-background text-muted-foreground hover:border-highlight/40 hover:text-foreground",
                   )}
                 >
                   {t("allTags")}
                 </button>
 
-                {tags.map((tag) => {
+                {visibleTags.map((tag) => {
                   const active = initialTagSlug === tag.slug;
                   return (
                     <button
@@ -200,31 +245,50 @@ export function CatalogBrowser({
                       aria-pressed={active}
                       data-testid={`tag-filter-${tag.slug}`}
                       className={cn(
-                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-card/70 text-muted-foreground hover:text-foreground",
+                          ? "border-highlight bg-highlight/15 text-highlight"
+                          : "border-border bg-background text-muted-foreground hover:border-highlight/40 hover:text-foreground",
                       )}
                     >
-                      <TagIcon className="h-3 w-3" aria-hidden="true" />
+                      <TagIcon className="size-3.5" aria-hidden="true" />
                       <span>{tag.name}</span>
                     </button>
                   );
                 })}
+
+                {canToggleTags ? (
+                  <button
+                    type="button"
+                    onClick={() => setTagsExpanded((prev) => !prev)}
+                    aria-expanded={tagsExpanded}
+                    data-testid="tag-filter-toggle-expand"
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover:border-highlight/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {tagsExpanded ? (
+                      <>
+                        <span>{t("showLessTags")}</span>
+                        <ChevronUp className="size-3.5" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span>{t("showMoreTags", { count: hiddenTagCount })}</span>
+                        <ChevronDown className="size-3.5" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                ) : null}
               </>
             ) : null}
 
             {hasFilters ? (
               <button
                 type="button"
-                onClick={() => {
-                  setQuery("");
-                  navigateWithFilters("", "", "");
-                }}
+                onClick={handleClearFilters}
                 data-testid="catalog-clear-filters"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <X className="size-3.5" aria-hidden="true" />
                 <span>{t("clearFilters")}</span>
               </button>
             ) : null}
@@ -233,16 +297,29 @@ export function CatalogBrowser({
       </div>
 
       {cards.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {hasFilters ? t("emptyTitle") : t("emptyStoreTitle")}
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {hasFilters ? t("emptyBody") : t("emptyStoreBody")}
-            </p>
-          </CardHeader>
-        </Card>
+        <EmptyState
+          icon={
+            hasFilters ? (
+              <SearchX className="size-7" />
+            ) : (
+              <Layers className="size-7" />
+            )
+          }
+          title={hasFilters ? t("emptyTitle") : t("emptyStoreTitle")}
+          description={hasFilters ? t("emptyBody") : t("emptyStoreBody")}
+          action={
+            hasFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleClearFilters}
+              >
+                <X className="size-4" aria-hidden="true" />
+                <span>{t("clearFilters")}</span>
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div
           className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
@@ -255,19 +332,19 @@ export function CatalogBrowser({
                 key={card.id}
                 href={`/cards/${card.slug}`}
                 data-testid={`catalog-card-${card.slug}`}
-                className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
-                <Card className="flex h-full flex-col overflow-hidden transition-colors duration-200 group-hover:border-primary/80">
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-background/60">
+                <Card className="flex h-full flex-col overflow-hidden transition-all duration-150 ease-out group-hover:border-primary/60 group-hover:shadow-[var(--shadow-glow)]">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
                     <img
                       src={card.previewImageUrl}
                       alt={card.title}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.02]"
                     />
                   </div>
 
                   <CardHeader className="flex-1 space-y-2.5 pb-3">
-                    <CardTitle className="line-clamp-1 text-lg group-hover:text-secondary">
+                    <CardTitle className="line-clamp-1 text-lg transition-colors duration-150 group-hover:text-primary">
                       {card.title}
                     </CardTitle>
 
@@ -278,22 +355,22 @@ export function CatalogBrowser({
                     >
                       {availableServers.length > 0 ? (
                         availableServers.map((server) => (
-                          <Badge
+                          <StatusBadge
                             key={server}
-                            variant="default"
+                            tone="primary"
                             data-testid={`card-server-badge-${card.slug}-${server.toLowerCase()}`}
-                            className="px-2 py-0.5 text-[11px]"
+                            className="px-2 py-0.5 text-[11px] tabular-nums"
                           >
                             {server} ({card.serverStock[server]})
-                          </Badge>
+                          </StatusBadge>
                         ))
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="px-2 py-0.5 text-[11px] opacity-70"
+                        <StatusBadge
+                          tone="neutral"
+                          className="px-2 py-0.5 text-[11px]"
                         >
                           {t("outOfStock")}
-                        </Badge>
+                        </StatusBadge>
                       )}
                     </div>
 
@@ -312,7 +389,7 @@ export function CatalogBrowser({
                     ) : null}
                   </CardHeader>
 
-                  <CardContent className="border-t border-border/40 pt-4">
+                  <CardContent className="border-t border-border pt-4">
                     <PriceDisplay
                       priceUsdCents={card.priceUsdCents}
                       priceVnd={card.priceVnd}

@@ -2,7 +2,7 @@
 
 Each `Profile Card` stores two independent fixed selling prices—USD (labeled `International`) and VND (labeled `VietQR`)—determined strictly by payment method rather than UI language or exchange-rate conversion.
 
-Because the storefront defaults to English for a global audience while domestic buyers pay via VietQR in VND and international buyers pay via Discord-arranged methods (e.g., PayPal, Wise) in USD, coupling currency to UI locale or converting a single base price via FX rates creates misleading prices and foreign-exchange drift. Displaying both fixed prices simultaneously (USD prominently, VND on a secondary line, without `≈`) makes total cost transparent regardless of the chosen UI language.
+Because the storefront defaults to English for a global audience while domestic buyers pay via VietQR in VND and international buyers pay via Discord-arranged methods (e.g., Wise, SWIFT Transfer) in USD, coupling currency to UI locale or converting a single base price via FX rates creates misleading prices and foreign-exchange drift. Displaying both fixed prices simultaneously (USD prominently, VND on a secondary line, without `≈`) makes total cost transparent regardless of the chosen UI language.
 
 ## Considered Options
 

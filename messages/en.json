@@ -1,12 +1,13 @@
 {
   "brand": {
     "name": "prfcard",
-    "tagline": "Pre-made Epic Seven Profile Cards delivered via In-Game Gift"
+    "tagline": "Pre-made Profile Cards delivered via In-Game Gift"
   },
   "nav": {
     "storefront": "Storefront",
     "catalog": "Catalog",
     "trackOrder": "Track Order",
+    "account": "My Orders",
     "sellerPortal": "Seller Backoffice",
     "languageLabel": "Language",
     "english": "EN",
@@ -14,6 +15,9 @@
   },
   "header": {
     "primaryNav": "Primary navigation",
+    "openMenu": "Open navigation menu",
+    "menuTitle": "Navigation",
+    "menuDescription": "Browse Profile Cards, track your Orders, or manage your account.",
     "toggleTheme": "Toggle color theme",
     "switchToLight": "Switch to light mode",
     "switchToDark": "Switch to dark mode",
@@ -21,27 +25,30 @@
   },
   "common": {
     "skipToContent": "Skip to main content",
-    "browseCards": "Browse Profile Cards"
+    "browseCards": "Browse Profile Cards",
+    "close": "Close"
   },
   "states": {
     "notFoundTitle": "Page not found",
     "notFoundDescription": "The Profile Card or page you requested could not be found."
   },
   "footer": {
-    "storefrontSummary": "Single-seller Epic Seven Profile Card storefront with direct In-Game Gift delivery.",
+    "storefrontSummary": "Single-seller Profile Card storefront with direct In-Game Gift delivery.",
     "privacyNote": "Holder Account IGNs are revealed only after verified payment.",
     "internationalTitle": "Custom Commissions & International Orders",
-    "internationalBody": "Looking for a custom Profile Card or paying outside VietQR? Message the Seller on Discord.",
-    "discordCta": "Contact Seller on Discord"
+    "internationalBody": "Looking for a custom Profile Card or paying outside VietQR (Wise, SWIFT Transfer)? Message the Seller on Discord.",
+    "discordCta": "Contact Seller on Discord",
+    "galleryCta": "Gallery"
   },
   "home": {
-    "badge": "Epic Seven Digital Storefront",
-    "heroTitle": "Curated Epic Seven Profile Cards, gifted straight in-game",
+    "badge": "Digital Storefront",
+    "heroTitle": "Curated Profile Cards, gifted straight in-game",
     "heroSubtitle": "Browse pre-made designs across Asia, Global, Japan, Europe, Korea, and Foundry. Fast checkout without back-and-forth messaging.",
     "serversTitle": "Supported Game Servers",
     "discordCardTitle": "Custom Commissions & International Orders",
-    "discordCardBody": "Looking for a custom-designed Profile Card or paying outside VietQR (PayPal, Wise, and more)? Message the Seller directly on Discord.",
-    "discordCta": "Contact Seller on Discord"
+    "discordCardBody": "Looking for a custom-designed Profile Card or paying outside VietQR (Wise, SWIFT Transfer)? Message the Seller directly on Discord.",
+    "discordCta": "Contact Seller on Discord",
+    "galleryCta": "Gallery"
   },
   "catalog": {
     "sectionTitle": "Profile Card Catalog",
@@ -49,6 +56,8 @@
     "searchButton": "Search",
     "clearFilters": "Clear filters",
     "allTags": "All Tags",
+    "showMoreTags": "Show more (+{count})",
+    "showLessTags": "Show less",
     "allServers": "All Servers",
     "serversFilterLabel": "Filter by Game Server",
     "availableServersLabel": "Available Game Servers",
@@ -61,7 +70,7 @@
     "emptyTitle": "No Profile Cards match your filters",
     "emptyBody": "Try clearing your search or choosing a different Tag.",
     "emptyStoreTitle": "No Profile Cards listed yet",
-    "emptyStoreBody": "Check back soon for new pre-made Epic Seven Profile Cards.",
+    "emptyStoreBody": "Check back soon for new pre-made Profile Cards.",
     "internationalLabel": "International",
     "vietqrLabel": "VietQR",
     "viewDetails": "View details",
@@ -71,10 +80,21 @@
     "tagsLabel": "Tags",
     "pricingNote": "Independent fixed prices by payment method. International orders are arranged with the Seller via Discord.",
     "internationalCta": "Order Internationally via Discord",
+    "galleryCta": "Gallery",
     "quantityLabel": "Quantity",
+    "decreaseQuantity": "Decrease quantity",
+    "increaseQuantity": "Increase quantity",
+    "showingCount": "Showing {count, plural, =0 {0 Profile Cards} =1 {1 Profile Card} other {# Profile Cards}}",
     "addToCart": "Add to Cart (VietQR)",
     "addedToCart": "Added to cart",
-    "viewCart": "Go to Cart & Checkout"
+    "viewCart": "Go to Cart & Checkout",
+    "deliveryHeading": "How In-Game Gift Delivery Works",
+    "step1Title": "Choose your Game Server & pay",
+    "step1Body": "Select the exact Game Server where your account plays and reserve your copy.",
+    "step2Title": "Connect in-game after confirmation",
+    "step2Body": "Once payment is confirmed, the Holder Account IGN is revealed on your tracking page so you can friend in-game.",
+    "step3Title": "Receive your In-Game Gift",
+    "step3Body": "Accept the friend connection and receive your Profile Card directly via In-Game Gift."
   },
   "cart": {
     "title": "Your Cart & Guest Checkout",
@@ -94,7 +114,7 @@
     "guestAccountSignIn": "Buyer Sign In",
     "ignsSectionTitle": "Buyer In-Game Names (1 per copy)",
     "ignItemLabel": "{title} ({server}) — Copy #{index}",
-    "ignPlaceholder": "Enter exact Epic Seven IGN",
+    "ignPlaceholder": "Enter exact in-game IGN",
     "notesLabel": "Order Notes (optional, max 300 chars)",
     "notesPlaceholder": "Optional In-Game Gift timing or note for the Seller...",
     "submitButton": "Reserve Stock & Generate VietQR",
@@ -143,7 +163,7 @@
       "REFUNDED": "Refunded"
     },
     "holderRevealTitle": "Allocated Holder Accounts & Friend Request Instructions",
-    "holderRevealSubtitle": "Your payment is confirmed. Add the Holder Account(s) below on the matching Game Server inside Epic Seven to receive your In-Game Gift(s).",
+    "holderRevealSubtitle": "Your payment is confirmed. Add the Holder Account(s) below on the matching Game Server in-game to receive your In-Game Gift(s).",
     "holderRevealInstructions": "Make sure your Buyer IGN matches your exact in-game character name. The Seller can also proactively send a friend request to your Buyer IGN.",
     "holderAccountLabel": "Holder Account IGN",
     "editIgnButton": "Edit IGN",
@@ -186,7 +206,7 @@
     "registerTitle": "Create Buyer Account",
     "registerSubtitle": "Register an optional Buyer account. Once you verify your email, any past guest Orders placed with that email are automatically linked to your account.",
     "nameLabel": "Display Name",
-    "namePlaceholder": "e.g. Epic Seven Player",
+    "namePlaceholder": "e.g. Alex Chen",
     "emailLabel": "Email Address",
     "passwordLabel": "Password (min 8 characters)",
     "signInButton": "Sign In",
@@ -260,7 +280,7 @@
     },
     "inventory": {
       "holdersTitle": "Holder Accounts",
-      "holdersSubtitle": "Manage your Epic Seven accounts across all six Game Servers. Multiple Holder Accounts per server are supported. Holder IGNs are never exposed before payment.",
+      "holdersSubtitle": "Manage your Holder Accounts across all six Game Servers. Multiple Holder Accounts per server are supported. Holder IGNs are never exposed before payment.",
       "serverLabel": "Game Server",
       "ignLabel": "Holder In-Game Name (IGN)",
       "ignPlaceholder": "e.g. RyuuAsiaMain",
@@ -324,7 +344,7 @@
       "unitPriceUsdLabel": "Negotiated Unit Price (Decimal, e.g. 15.00)",
       "unitPriceLabel": "Negotiated Unit Price (Integer)",
       "paymentMethodLabel": "Payment Method",
-      "paymentMethodPlaceholder": "PayPal, Wise, Bank Transfer...",
+      "paymentMethodPlaceholder": "Wise, SWIFT Transfer, Bank Transfer...",
       "buyerIgnsLabel": "Buyer IGN (1 per copy)",
       "buyerIgnPlaceholder": "Buyer IGN for Copy #{index}",
       "notesLabel": "Order Notes (optional)",

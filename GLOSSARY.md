@@ -1,11 +1,11 @@
 # prfcard
 
-A single-seller storefront for purchasing pre-made *Epic Seven* profile cards delivered directly via in-game gifting.
+A single-seller storefront for purchasing pre-made profile cards delivered directly via in-game gifting.
 
 ## Language
 
 **Profile Card**:
-A single pre-made *Epic Seven* profile card design listed by the **Seller** with a watermarked preview, description, **Tags**, and independent fixed prices (**International** USD and **VietQR** VND), whose availability on each **Game Server** is determined by its active **Card Instances**.
+A single pre-made profile card design listed by the **Seller** with a watermarked preview, description, **Tags**, and independent fixed prices (**International** USD and **VietQR** VND), whose availability on each **Game Server** is determined by its active **Card Instances**.
 _Avoid_: Product, item, template, listing
 
 **Tag**:
@@ -25,15 +25,15 @@ The sole owner and administrator of the storefront who creates **Profile Cards**
 _Avoid_: Admin, vendor, merchant, shop
 
 **Buyer**:
-An *Epic Seven* player who places an **Order** to receive one or more **Profile Cards** via **In-Game Gift**.
+A player who places an **Order** to receive one or more **Profile Cards** via **In-Game Gift**.
 _Avoid_: User, client
 
 **In-Game Gift**:
-The manual delivery of a **Profile Card** inside *Epic Seven* from a **Holder Account** to the **Buyer** once both accounts are in-game friends on the same **Game Server**.
+The manual delivery of a **Profile Card** in-game from a **Holder Account** to the **Buyer** once both accounts are in-game friends on the same **Game Server**.
 _Avoid_: Delivery, transfer, shipment
 
 **Game Server**:
-One of the six isolated *Epic Seven* servers (Asia, Global, Japan, Europe, Korea, Foundry) that restricts friend connections and **In-Game Gifts** strictly to players on the same server.
+One of the six isolated game servers (Asia, Global, Japan, Europe, Korea, Foundry) that restricts friend connections and **In-Game Gifts** strictly to players on the same server.
 _Avoid_: Region, realm, shard
 
 **Refill**:
@@ -69,11 +69,11 @@ An immutable audit entry recorded by the **Seller** when refunding an **Order** 
 _Avoid_: Chargeback, reversal note
 
 **Buyer IGN**:
-The **Buyer**'s *Epic Seven* in-game character name on a specific **Game Server**, used by the **Seller** to match or initiate friend requests and send the **In-Game Gift**.
+The **Buyer**'s in-game character name on a specific **Game Server**, used by the **Seller** to match or initiate friend requests and send the **In-Game Gift**.
 _Avoid_: Username, player handle, account ID
 
 **Holder Account**:
-One of the **Seller**'s *Epic Seven* in-game accounts on a **Game Server** that holds one or more **Card Instances**; its in-game name is disclosed to the **Buyer** only after payment is confirmed.
+One of the **Seller**'s in-game accounts on a **Game Server** that holds one or more **Card Instances**; its in-game name is disclosed to the **Buyer** only after payment is confirmed.
 _Avoid_: Seller IGN, mule account, alt account
 
 **Order Tracking Link**:

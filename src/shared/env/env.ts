@@ -15,6 +15,7 @@ const serverEnvSchema = z.object({
     .min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
   BETTER_AUTH_URL: z.url("BETTER_AUTH_URL must be a valid URL"),
   NEXT_PUBLIC_DISCORD_CONTACT_URL: optionalUrlSchema,
+  NEXT_PUBLIC_DISCORD_GALLERY_URL: optionalUrlSchema,
   DISCORD_WEBHOOK_URL: optionalUrlSchema,
 });
 
@@ -56,15 +57,30 @@ export function parseSellerBootstrapEnv(
   };
 }
 
+export const DEFAULT_DISCORD_CONTACT_URL =
+  "https://discord.com/users/664009119006720020";
+export const DEFAULT_DISCORD_GALLERY_URL = "https://discord.gg/gBqkQa8VV";
+
 export function getPublicDiscordContactUrl(
   source: Record<string, string | undefined> = process.env,
 ): string {
   const raw = source["NEXT_PUBLIC_DISCORD_CONTACT_URL"]?.trim();
   if (!raw) {
-    return "https://discord.com";
+    return DEFAULT_DISCORD_CONTACT_URL;
   }
   const parsed = z.url().safeParse(raw);
-  return parsed.success ? parsed.data : "https://discord.com";
+  return parsed.success ? parsed.data : DEFAULT_DISCORD_CONTACT_URL;
+}
+
+export function getPublicDiscordGalleryUrl(
+  source: Record<string, string | undefined> = process.env,
+): string {
+  const raw = source["NEXT_PUBLIC_DISCORD_GALLERY_URL"]?.trim();
+  if (!raw) {
+    return DEFAULT_DISCORD_GALLERY_URL;
+  }
+  const parsed = z.url().safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_DISCORD_GALLERY_URL;
 }
 
 export function getVietQrWebhookSecret(

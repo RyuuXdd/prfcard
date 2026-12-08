@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Walking skeleton: storefront shell & Seller auth", () => {
-  test("defaults to English even with Vietnamese Accept-Language, toggles EN/VI, and shows Discord contact link", async ({
+  test("defaults to English even with Vietnamese Accept-Language, toggles EN/VI, omits game title & PayPal, and shows Discord contact + Gallery links", async ({
     browser,
   }) => {
     const context = await browser.newContext({ locale: "vi-VN" });
@@ -11,23 +11,49 @@ test.describe("Walking skeleton: storefront shell & Seller auth", () => {
 
     await expect(
       page.getByRole("heading", {
-        name: /Curated Epic Seven Profile Cards/i,
+        level: 1,
+        name: /Profile Card Catalog/i,
       }),
     ).toBeVisible();
-    await expect(page.getByTestId("discord-contact-link")).toBeVisible();
+
+    const contactLink = page.getByTestId("discord-contact-link");
+    const galleryLink = page.getByTestId("discord-gallery-link");
+    await expect(contactLink).toBeVisible();
+    await expect(contactLink).toHaveAttribute(
+      "href",
+      "https://discord.com/users/664009119006720020",
+    );
+    await expect(galleryLink).toBeVisible();
+    await expect(galleryLink).toHaveAttribute(
+      "href",
+      "https://discord.gg/gBqkQa8VV",
+    );
+
+    const enText = await page.locator("body").innerText();
+    expect(enText).not.toMatch(/Epic Seven/i);
+    expect(enText).not.toMatch(/PayPal/i);
+    expect(enText).toContain("Wise, SWIFT Transfer");
 
     await page.getByTestId("locale-switch-vi").click();
     await expect(page).toHaveURL(/\/vi$/);
     await expect(
       page.getByRole("heading", {
-        name: /Profile Card Epic Seven làm sẵn/i,
+        level: 1,
+        name: /Danh mục Profile Card/i,
       }),
     ).toBeVisible();
 
+    const viText = await page.locator("body").innerText();
+    expect(viText).not.toMatch(/Epic Seven/i);
+    expect(viText).not.toMatch(/PayPal/i);
+    expect(viText).toContain("Wise, SWIFT Transfer");
+
     await page.getByTestId("locale-switch-en").click();
+    await expect(page).toHaveURL(/\/$/);
     await expect(
       page.getByRole("heading", {
-        name: /Curated Epic Seven Profile Cards/i,
+        level: 1,
+        name: /Profile Card Catalog/i,
       }),
     ).toBeVisible();
 

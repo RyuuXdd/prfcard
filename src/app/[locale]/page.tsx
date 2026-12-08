@@ -1,8 +1,8 @@
-import { ExternalLink, MessageSquare, Server } from "lucide-react";
+import { ExternalLink, Images, MessageSquare } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { CatalogBrowser } from "@/components/catalog-browser";
-import { StorefrontHeader } from "@/components/storefront-header";
-import { Badge } from "@/components/ui/badge";
+import { PageShell } from "@/components/layout/page-shell";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -10,10 +10,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { catalogQuerySchema } from "@/modules/catalog/catalog.schemas";
-import { GAME_SERVERS } from "@/shared/domain/game-server";
-import { getPublicDiscordContactUrl } from "@/shared/env/env";
+import {
+  getPublicDiscordContactUrl,
+  getPublicDiscordGalleryUrl,
+} from "@/shared/env/env";
 
 export const dynamic = "force-dynamic";
 
@@ -64,73 +67,56 @@ export default async function StorefrontHomePage({
 
   const t = await getTranslations("home");
   const discordUrl = getPublicDiscordContactUrl(process.env);
+  const galleryUrl = getPublicDiscordGalleryUrl(process.env);
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.22),_transparent_55%)]">
-      <StorefrontHeader />
+    <PageShell
+      maxWidth="6xl"
+      discordUrl={discordUrl}
+      galleryUrl={galleryUrl}
+      mainClassName="gap-10"
+    >
+      <CatalogBrowser
+        cards={cards}
+        tags={tags}
+        initialQuery={q}
+        initialTagSlug={tagSlug}
+        initialServer={server}
+      />
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 lg:py-14">
-        <section className="relative overflow-hidden rounded-3xl border border-border/70 bg-card/70 p-7 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-10">
-          <div className="max-w-3xl space-y-5">
-            <Badge>{t("badge")}</Badge>
-
-            <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl">
-              {t("heroTitle")}
-            </h1>
-
-            <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
-              {t("heroSubtitle")}
-            </p>
-
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <Server
-                  className="h-3.5 w-3.5 text-secondary"
-                  aria-hidden="true"
-                />
-                <span>{t("serversTitle")}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {GAME_SERVERS.map((server) => (
-                  <Badge key={server} variant="outline">
-                    {server}
-                  </Badge>
-                ))}
-              </div>
-            </div>
+      <Card className="border-highlight/35">
+        <CardHeader>
+          <div className="mb-2 flex size-10 items-center justify-center rounded-xl border border-highlight/30 bg-highlight/15 text-highlight">
+            <MessageSquare className="size-5" aria-hidden="true" />
           </div>
-        </section>
+          <CardTitle>{t("discordCardTitle")}</CardTitle>
+          <CardDescription>{t("discordCardBody")}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-3">
+          <a
+            href={discordUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="discord-contact-link"
+            className={cn(buttonVariants({ variant: "secondary" }))}
+          >
+            <span>{t("discordCta")}</span>
+            <ExternalLink className="size-4" aria-hidden="true" />
+          </a>
 
-        <CatalogBrowser
-          cards={cards}
-          tags={tags}
-          initialQuery={q}
-          initialTagSlug={tagSlug}
-          initialServer={server}
-        />
-
-        <Card className="border-accent/40">
-          <CardHeader>
-            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-accent/20 text-accent">
-              <MessageSquare className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <CardTitle>{t("discordCardTitle")}</CardTitle>
-            <CardDescription>{t("discordCardBody")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <a
-              href={discordUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="discord-contact-link"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-foreground shadow-md shadow-accent/25 transition-colors duration-200 hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <span>{t("discordCta")}</span>
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          <a
+            href={galleryUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="discord-gallery-link"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            <Images className="size-4" aria-hidden="true" />
+            <span>{t("galleryCta")}</span>
+            <ExternalLink className="size-4" aria-hidden="true" />
+          </a>
+        </CardContent>
+      </Card>
+    </PageShell>
   );
 }

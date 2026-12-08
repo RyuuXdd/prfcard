@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-border/70 bg-card/90 text-card-foreground shadow-xl shadow-black/30 backdrop-blur-sm",
+        "rounded-xl border border-border bg-card text-card-foreground shadow-sm",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export function CardTitle({
   return (
     <h2
       className={cn(
-        "font-[family-name:var(--font-display)] text-xl font-bold tracking-tight",
+        "font-display text-xl font-semibold tracking-tight",
         className,
       )}
       {...props}
@@ -52,4 +52,16 @@ export function CardContent({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("p-6 pt-0", className)} {...props} />;
+}
+
+export function CardFooter({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("flex items-center p-6 pt-0", className)}
+      {...props}
+    />
+  );
 }

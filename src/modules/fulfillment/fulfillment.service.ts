@@ -234,13 +234,13 @@ export class FulfillmentService {
           to: emailContext.to,
           subject: `[prfcard] Friend Request Sent for ${emailContext.cardTitle} (${emailContext.orderCode})`,
           text: [
-            `Good news! The Seller has sent an in-game friend request for your Epic Seven Profile Card.`,
+            `Good news! The Seller has sent an in-game friend request for your Profile Card.`,
             `Order Code: ${emailContext.orderCode}`,
             `Profile Card: ${emailContext.cardTitle}`,
             `Game Server: ${emailContext.gameServer}`,
             `Your Buyer IGN: ${emailContext.buyerIgn}`,
             `Holder Account IGN: ${emailContext.holderAccountIgn}`,
-            `Please accept the friend request in Epic Seven so we can send your In-Game Gift right away.`,
+            `Please accept the friend request in-game so we can send your In-Game Gift right away.`,
             `Track your order: ${trackingUrl}`,
           ].join("\n"),
         })
