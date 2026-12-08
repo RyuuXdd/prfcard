@@ -28,40 +28,11 @@ import { Input } from "@/components/ui/input";
 import { readApiErrorMessage } from "@/lib/http-client";
 import { formatVnd } from "@/modules/catalog/catalog.schemas";
 import type {
-  OrderEventRecord,
-  OrderItemIgnHistoryRecord,
-  PublicOrderItemRecord,
-  PublicOrderRecord,
-} from "@/modules/orders/order.service";
+  SerializedPublicOrder,
+  SerializedPublicOrderItem,
+} from "@/modules/orders/order.serializer";
 
-export interface SerializedIgnHistory
-  extends Omit<OrderItemIgnHistoryRecord, "changedAt"> {
-  changedAt: string;
-}
-
-export interface SerializedOrderEvent
-  extends Omit<OrderEventRecord, "createdAt"> {
-  createdAt: string;
-}
-
-export interface SerializedPublicOrderItem
-  extends Omit<PublicOrderItemRecord, "ignHistory"> {
-  ignHistory: SerializedIgnHistory[];
-}
-
-export interface SerializedPublicOrder
-  extends Omit<
-    PublicOrderRecord,
-    "expiresAt" | "paidAt" | "cancelledAt" | "expiredAt" | "createdAt" | "items" | "events"
-  > {
-  expiresAt: string;
-  paidAt: string | null;
-  cancelledAt: string | null;
-  expiredAt: string | null;
-  createdAt: string;
-  items: SerializedPublicOrderItem[];
-  events: SerializedOrderEvent[];
-}
+export type { SerializedPublicOrder };
 
 function formatRemainingCountdown(ms: number): string {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
@@ -117,8 +88,14 @@ export function OrderPaymentClient({
     };
 
     tick();
-    const interval = window.setInterval(tick, 1000);
-    return () => window.clearInterval(interval);
+    const countdownInterval = window.setInterval(tick, 1000);
+    const pollInterval = window.setInterval(() => {
+      void refreshOrder();
+    }, 5000);
+    return () => {
+      window.clearInterval(countdownInterval);
+      window.clearInterval(pollInterval);
+    };
   }, [order.status, order.expiresAt, refreshOrder]);
 
   const handleCancel = async () => {
@@ -590,17 +567,23 @@ export function OrderPaymentClient({
           </CardHeader>
           <CardContent>
             <ol className="space-y-3 text-sm">
-              {order.events.map((event) => (
-                <li
-                  key={event.id}
-                  className="flex flex-wrap items-baseline justify-between gap-2 border-l-2 border-primary/50 pl-3"
-                >
-                  <span className="text-foreground">{event.message}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {new Date(event.createdAt).toLocaleString()}
-                  </span>
-                </li>
-              ))}
+              {order.events.map((event) => {
+                const localizedBase = t(`events.${event.eventType}`);
+                const label = event.message
+                  ? `${localizedBase}: ${event.message}`
+                  : localizedBase;
+                return (
+                  <li
+                    key={event.id}
+                    className="flex flex-wrap items-baseline justify-between gap-2 border-l-2 border-primary/50 pl-3"
+                  >
+                    <span className="text-foreground">{label}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {new Date(event.createdAt).toLocaleString()}
+                    </span>
+                  </li>
+                );
+              })}
             </ol>
           </CardContent>
         </Card>

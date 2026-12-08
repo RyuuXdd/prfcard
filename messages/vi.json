@@ -6,6 +6,7 @@
   "nav": {
     "storefront": "Cửa hàng",
     "catalog": "Danh mục",
+    "trackOrder": "Tra cứu đơn hàng",
     "sellerPortal": "Quản trị Seller",
     "languageLabel": "Ngôn ngữ",
     "english": "EN",
@@ -150,6 +151,18 @@
     "ignLockedLabel": "Buyer IGN đã khóa",
     "ignHistoryTitle": "Lịch sử chỉnh sửa Buyer IGN",
     "timelineTitle": "Lịch sử đơn hàng & tặng In-Game Gift",
+    "events": {
+      "ORDER_CREATED": "Đơn hàng đã tạo kèm giữ chỗ tồn kho 15 phút chờ thanh toán VietQR.",
+      "ORDER_PAID": "Thanh toán đã xác nhận. IGN Holder Account được phân bổ đã hiển thị.",
+      "ORDER_PAYMENT_REVIEW": "Đã ghi nhận chuyển khoản và chuyển sang Payment Review để Seller đối soát.",
+      "ORDER_EXPIRED": "Hết hạn giữ chỗ 15 phút và tồn kho đã được giải phóng.",
+      "ORDER_CANCELLED": "Buyer đã hủy đơn hàng và tồn kho đã được giải phóng.",
+      "ORDER_REFUNDED": "Seller đã chuyển đơn hàng sang hoàn tiền.",
+      "BUYER_IGN_UPDATED": "Đã cập nhật Buyer IGN",
+      "ITEM_FRIEND_REQUEST_SENT": "Seller đã gửi lời mời kết bạn trong game.",
+      "ITEM_GIFTED": "Đã tặng In-Game Gift cho Profile Card này.",
+      "ITEM_REFUNDED": "Mục đơn hàng đã hoàn tiền."
+    },
     "lookup": {
       "title": "Tra cứu đơn hàng",
       "subtitle": "Tra cứu đơn hàng khách bằng Email liên hệ và Mã đơn hàng (Order Code) từ lúc đặt hàng.",

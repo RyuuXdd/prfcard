@@ -138,6 +138,13 @@ describe("Order checkout validation, sanitization, and VietQR instructions", () 
     expect(isHolderAccountRevealAllowed("PARTIALLY_FULFILLED")).toBe(true);
     expect(isHolderAccountRevealAllowed("COMPLETED")).toBe(true);
     expect(isHolderAccountRevealAllowed("PARTIALLY_REFUNDED")).toBe(true);
+    expect(
+      isHolderAccountRevealAllowed("PARTIALLY_REFUNDED", "WAITING_FOR_GIFT"),
+    ).toBe(true);
+    expect(
+      isHolderAccountRevealAllowed("PARTIALLY_REFUNDED", "REFUNDED"),
+    ).toBe(false);
+    expect(isHolderAccountRevealAllowed("PAID", "CANCELLED")).toBe(false);
 
     expect(isBuyerIgnEditable("PENDING_PAYMENT", "PENDING_PAYMENT")).toBe(true);
     expect(isBuyerIgnEditable("PAID", "WAITING_FOR_GIFT")).toBe(true);

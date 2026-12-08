@@ -17,6 +17,7 @@ import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
 import { createInventoryService } from "@/modules/inventory/inventory.factory";
 import { createOrderService } from "@/modules/orders/order.factory";
+import { serializeSellerOrder } from "@/modules/orders/order.serializer";
 import { createPaymentService } from "@/modules/payments/payment.factory";
 
 export const dynamic = "force-dynamic";
@@ -73,25 +74,7 @@ export default async function SellerBackofficePage({
     })),
   }));
 
-  const serializedSellerOrders = sellerOrders.map((order) => ({
-    ...order,
-    expiresAt: order.expiresAt.toISOString(),
-    paidAt: order.paidAt ? order.paidAt.toISOString() : null,
-    cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
-    expiredAt: order.expiredAt ? order.expiredAt.toISOString() : null,
-    createdAt: order.createdAt.toISOString(),
-    items: order.items.map((item) => ({
-      ...item,
-      ignHistory: item.ignHistory.map((entry) => ({
-        ...entry,
-        changedAt: entry.changedAt.toISOString(),
-      })),
-    })),
-    events: order.events.map((event) => ({
-      ...event,
-      createdAt: event.createdAt.toISOString(),
-    })),
-  }));
+  const serializedSellerOrders = sellerOrders.map(serializeSellerOrder);
 
   const t = await getTranslations("seller");
 

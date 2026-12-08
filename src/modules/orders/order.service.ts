@@ -20,6 +20,7 @@ import {
 } from "@/shared/domain/stock-reservation";
 import type { EmailPort } from "@/shared/ports/email.port";
 import { entityIdSchema } from "@/shared/validation/id.schema";
+import { recordOrderEvent, recordOrderEventsMany } from "./order-events";
 import {
   buildVietQrPaymentInstructions,
   guestCheckoutSchema,
@@ -209,12 +210,7 @@ function mapIgnHistory(
   }));
 }
 
-function mapPublicOrder(
-  row: PrismaOrderDetail,
-  vietqrConfig: VietQrBankConfig,
-): PublicOrderRecord {
-  const revealHolders = isHolderAccountRevealAllowed(row.status);
-
+function mapOrderBase(row: PrismaOrderDetail) {
   return {
     id: row.id,
     orderCode: row.orderCode,
@@ -231,21 +227,40 @@ function mapPublicOrder(
     cancelledAt: row.cancelledAt,
     expiredAt: row.expiredAt,
     createdAt: row.createdAt,
-    holderAccountsRevealed: revealHolders,
-    items: row.items.map((item) => ({
-      id: item.id,
-      profileCardId: item.profileCardId,
-      cardTitleSnapshot: item.cardTitleSnapshot,
-      gameServer: fromPrismaGameServer(item.gameServer),
-      unitPrice: item.unitPrice,
-      currency: item.currency,
-      buyerIgn: item.buyerIgn,
-      status: item.status,
-      holderAccountIgn: revealHolders ? item.holderAccount.inGameName : null,
-      canEditBuyerIgn: isBuyerIgnEditable(row.status, item.status),
-      ignHistory: mapIgnHistory(item.ignHistory),
-    })),
     events: mapEvents(row.events),
+  };
+}
+
+function mapPublicOrder(
+  row: PrismaOrderDetail,
+  vietqrConfig: VietQrBankConfig,
+): PublicOrderRecord {
+  const revealHolders = isHolderAccountRevealAllowed(row.status);
+
+  return {
+    ...mapOrderBase(row),
+    holderAccountsRevealed: revealHolders,
+    items: row.items.map((item) => {
+      const revealItemHolder = isHolderAccountRevealAllowed(
+        row.status,
+        item.status,
+      );
+      return {
+        id: item.id,
+        profileCardId: item.profileCardId,
+        cardTitleSnapshot: item.cardTitleSnapshot,
+        gameServer: fromPrismaGameServer(item.gameServer),
+        unitPrice: item.unitPrice,
+        currency: item.currency,
+        buyerIgn: item.buyerIgn,
+        status: item.status,
+        holderAccountIgn: revealItemHolder
+          ? item.holderAccount.inGameName
+          : null,
+        canEditBuyerIgn: isBuyerIgnEditable(row.status, item.status),
+        ignHistory: mapIgnHistory(item.ignHistory),
+      };
+    }),
     paymentInstructions:
       row.status === "PENDING_PAYMENT" && row.paymentMethod === "VIETQR"
         ? buildVietQrPaymentInstructions(
@@ -258,21 +273,7 @@ function mapPublicOrder(
 
 function mapSellerOrder(row: PrismaOrderDetail): SellerOrderRecord {
   return {
-    id: row.id,
-    orderCode: row.orderCode,
-    trackingToken: row.trackingToken,
-    salesChannel: row.salesChannel,
-    buyerEmail: row.buyerEmail,
-    notes: row.notes,
-    currency: row.currency,
-    totalAmount: row.totalAmount,
-    status: row.status,
-    paymentMethod: row.paymentMethod,
-    expiresAt: row.expiresAt,
-    paidAt: row.paidAt,
-    cancelledAt: row.cancelledAt,
-    expiredAt: row.expiredAt,
-    createdAt: row.createdAt,
+    ...mapOrderBase(row),
     items: row.items.map((item) => ({
       id: item.id,
       profileCardId: item.profileCardId,
@@ -287,7 +288,6 @@ function mapSellerOrder(row: PrismaOrderDetail): SellerOrderRecord {
       status: item.status,
       ignHistory: mapIgnHistory(item.ignHistory),
     })),
-    events: mapEvents(row.events),
   };
 }
 
@@ -353,15 +353,14 @@ export class OrderService {
       },
     });
 
-    await tx.orderEvent.createMany({
-      data: orderIds.map((orderId) => ({
+    await recordOrderEventsMany(
+      tx,
+      orderIds.map((orderId) => ({
         orderId,
-        orderItemId: null,
         eventType: "ORDER_EXPIRED",
-        message: "15-minute Stock Reservation expired and stock was released.",
         createdAt: now,
       })),
-    });
+    );
 
     return updated.count;
   }
@@ -536,14 +535,10 @@ export class OrderService {
         });
       }
 
-      await tx.orderEvent.create({
-        data: {
-          orderId: order.id,
-          orderItemId: null,
-          eventType: "ORDER_CREATED",
-          message: "Order created with 15-minute Stock Reservation awaiting VietQR payment.",
-          createdAt: now,
-        },
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        eventType: "ORDER_CREATED",
+        createdAt: now,
       });
 
       return tx.order.findUniqueOrThrow({
@@ -615,6 +610,24 @@ export class OrderService {
     return mapPublicOrder(row, this.config.vietqr);
   }
 
+  private async lockOrderIdByTrackingToken(
+    tx: Prisma.TransactionClient,
+    validToken: string,
+  ): Promise<string> {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "order"
+      WHERE "trackingToken" = ${validToken}
+      FOR UPDATE
+    `;
+
+    if (locked.length === 0) {
+      throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
+    }
+
+    return locked[0]!.id;
+  }
+
   async updateOrderItemBuyerIgnByTrackingToken(
     token: string,
     orderItemId: string,
@@ -628,19 +641,13 @@ export class OrderService {
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.expireOverdueOrders(tx);
 
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "order"
-        WHERE "trackingToken" = ${validToken}
-        FOR UPDATE
-      `;
-
-      if (locked.length === 0) {
-        throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
-      }
+      const lockedOrderId = await this.lockOrderIdByTrackingToken(
+        tx,
+        validToken,
+      );
 
       const order = await tx.order.findUniqueOrThrow({
-        where: { id: locked[0]!.id },
+        where: { id: lockedOrderId },
         include: ORDER_DETAIL_INCLUDE,
       });
 
@@ -653,10 +660,11 @@ export class OrderService {
       }
 
       if (!isBuyerIgnEditable(order.status, targetItem.status)) {
-        throw new OrderError(
-          "BUYER_IGN_LOCKED",
-          `Buyer IGN cannot be edited once an Order Item is ${targetItem.status}.`,
-        );
+        const reason =
+          order.status === "CANCELLED" || order.status === "REFUNDED"
+            ? `Buyer IGN cannot be edited because this Order is ${order.status}.`
+            : `Buyer IGN cannot be edited once an Order Item is ${targetItem.status}.`;
+        throw new OrderError("BUYER_IGN_LOCKED", reason);
       }
 
       if (targetItem.buyerIgn === parsed.buyerIgn) {
@@ -683,14 +691,12 @@ export class OrderService {
         },
       });
 
-      await tx.orderEvent.create({
-        data: {
-          orderId: order.id,
-          orderItemId: targetItem.id,
-          eventType: "BUYER_IGN_UPDATED",
-          message: `Buyer IGN updated for ${targetItem.cardTitleSnapshot} (${fromPrismaGameServer(targetItem.gameServer)}): "${previousIgn}" → "${parsed.buyerIgn}".`,
-          createdAt: now,
-        },
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        orderItemId: targetItem.id,
+        eventType: "BUYER_IGN_UPDATED",
+        message: `${targetItem.cardTitleSnapshot} (${fromPrismaGameServer(targetItem.gameServer)}): ${previousIgn} → ${parsed.buyerIgn}`,
+        createdAt: now,
       });
 
       return tx.order.findUniqueOrThrow({
@@ -711,19 +717,13 @@ export class OrderService {
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.expireOverdueOrders(tx);
 
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "order"
-        WHERE "trackingToken" = ${validToken}
-        FOR UPDATE
-      `;
-
-      if (locked.length === 0) {
-        throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
-      }
+      const lockedOrderId = await this.lockOrderIdByTrackingToken(
+        tx,
+        validToken,
+      );
 
       const existing = await tx.order.findUniqueOrThrow({
-        where: { id: locked[0]!.id },
+        where: { id: lockedOrderId },
       });
 
       if (existing.status !== "PENDING_PAYMENT") {
@@ -750,14 +750,10 @@ export class OrderService {
         },
       });
 
-      await tx.orderEvent.create({
-        data: {
-          orderId: existing.id,
-          orderItemId: null,
-          eventType: "ORDER_CANCELLED",
-          message: "Order cancelled by Buyer and Stock Reservations released.",
-          createdAt: now,
-        },
+      await recordOrderEvent(tx, {
+        orderId: existing.id,
+        eventType: "ORDER_CANCELLED",
+        createdAt: now,
       });
 
       return tx.order.update({

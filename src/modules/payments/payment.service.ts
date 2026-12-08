@@ -9,6 +9,7 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { fromPrismaGameServer } from "@/infrastructure/db/game-server.mapper";
+import { recordOrderEvent } from "@/modules/orders/order-events";
 import type { OrderService } from "@/modules/orders/order.service";
 import type { Clock } from "@/shared/clock/clock";
 import type { GameServer } from "@/shared/domain/game-server";
@@ -277,14 +278,11 @@ export class PaymentService {
         updatedAt: now,
       },
     });
-    await tx.orderEvent.create({
-      data: {
-        orderId,
-        orderItemId: null,
-        eventType: "ORDER_PAYMENT_REVIEW",
-        message: `Verified bank transfer flagged for Seller Payment Review (${reason}).`,
-        createdAt: now,
-      },
+    await recordOrderEvent(tx, {
+      orderId,
+      eventType: "ORDER_PAYMENT_REVIEW",
+      message: reason,
+      createdAt: now,
     });
   }
 
@@ -685,15 +683,10 @@ export class PaymentService {
                   updatedAt: now,
                 },
               });
-              await tx.orderEvent.create({
-                data: {
-                  orderId: order.id,
-                  orderItemId: null,
-                  eventType: "ORDER_PAID",
-                  message:
-                    "VietQR payment verified. Allocated Holder Account IGNs are now revealed.",
-                  createdAt: now,
-                },
+              await recordOrderEvent(tx, {
+                orderId: order.id,
+                eventType: "ORDER_PAID",
+                createdAt: now,
               });
             } else {
               outcome = "PAYMENT_REVIEW";
@@ -754,15 +747,10 @@ export class PaymentService {
                   updatedAt: now,
                 },
               });
-              await tx.orderEvent.create({
-                data: {
-                  orderId: order.id,
-                  orderItemId: null,
-                  eventType: "ORDER_PAID",
-                  message:
-                    "On-time VietQR payment verified and Order auto-recovered to Paid.",
-                  createdAt: now,
-                },
+              await recordOrderEvent(tx, {
+                orderId: order.id,
+                eventType: "ORDER_PAID",
+                createdAt: now,
               });
             } else {
               outcome = "PAYMENT_REVIEW";
@@ -912,15 +900,10 @@ export class PaymentService {
           updatedAt: now,
         },
       });
-      await tx.orderEvent.create({
-        data: {
-          orderId: order.id,
-          orderItemId: null,
-          eventType: "ORDER_PAID",
-          message:
-            "Seller approved Payment Review and allocated stock. Order is now Paid.",
-          createdAt: now,
-        },
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        eventType: "ORDER_PAID",
+        createdAt: now,
       });
     });
 
@@ -957,14 +940,10 @@ export class PaymentService {
           updatedAt: now,
         },
       });
-      await tx.orderEvent.create({
-        data: {
-          orderId: order.id,
-          orderItemId: null,
-          eventType: "ORDER_REFUNDED",
-          message: "Seller routed Payment Review Order to refund.",
-          createdAt: now,
-        },
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        eventType: "ORDER_REFUNDED",
+        createdAt: now,
       });
     });
 

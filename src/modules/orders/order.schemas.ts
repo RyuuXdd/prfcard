@@ -40,12 +40,14 @@ export const checkoutItemSchema = z.object({
   buyerIgn: buyerIgnSchema,
 });
 
+export const emailAddressSchema = z
+  .string()
+  .trim()
+  .pipe(z.email("A valid email address is required"))
+  .transform((val) => val.toLowerCase());
+
 export const guestCheckoutSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .pipe(z.email("A valid email address is required"))
-    .transform((val) => val.toLowerCase()),
+  email: emailAddressSchema,
   notes: orderNotesSchema,
   items: z
     .array(checkoutItemSchema)
@@ -69,11 +71,7 @@ export const orderCodeSchema = z
   });
 
 export const guestOrderLookupSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .pipe(z.email("A valid email address is required"))
-    .transform((val) => val.toLowerCase()),
+  email: emailAddressSchema,
   orderCode: orderCodeSchema,
 });
 
@@ -92,8 +90,20 @@ const HOLDER_REVEAL_ALLOWED_STATUSES: ReadonlySet<OrderStatus> = new Set([
   "PARTIALLY_REFUNDED",
 ]);
 
-export function isHolderAccountRevealAllowed(status: OrderStatus): boolean {
-  return HOLDER_REVEAL_ALLOWED_STATUSES.has(status);
+const HOLDER_REVEAL_BLOCKED_ITEM_STATUSES: ReadonlySet<OrderItemStatus> =
+  new Set(["REFUNDED", "CANCELLED"]);
+
+export function isHolderAccountRevealAllowed(
+  status: OrderStatus,
+  itemStatus?: OrderItemStatus,
+): boolean {
+  if (!HOLDER_REVEAL_ALLOWED_STATUSES.has(status)) {
+    return false;
+  }
+  if (itemStatus && HOLDER_REVEAL_BLOCKED_ITEM_STATUSES.has(itemStatus)) {
+    return false;
+  }
+  return true;
 }
 
 const BUYER_IGN_LOCKED_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([

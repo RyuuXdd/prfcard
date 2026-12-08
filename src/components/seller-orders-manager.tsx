@@ -3,10 +3,6 @@
 import * as React from "react";
 import { ClipboardList, History, UserCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type {
-  SerializedIgnHistory,
-  SerializedOrderEvent,
-} from "@/components/order-payment-client";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -16,35 +12,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatVnd } from "@/modules/catalog/catalog.schemas";
-import type {
-  SellerOrderItemRecord,
-  SellerOrderRecord,
-} from "@/modules/orders/order.service";
+import type { SerializedSellerOrder } from "@/modules/orders/order.serializer";
 
-export interface SerializedSellerOrderItem
-  extends Omit<SellerOrderItemRecord, "ignHistory"> {
-  ignHistory: SerializedIgnHistory[];
-}
-
-export interface SerializedSellerOrder
-  extends Omit<
-    SellerOrderRecord,
-    | "expiresAt"
-    | "paidAt"
-    | "cancelledAt"
-    | "expiredAt"
-    | "createdAt"
-    | "items"
-    | "events"
-  > {
-  expiresAt: string;
-  paidAt: string | null;
-  cancelledAt: string | null;
-  expiredAt: string | null;
-  createdAt: string;
-  items: SerializedSellerOrderItem[];
-  events: SerializedOrderEvent[];
-}
+export type { SerializedSellerOrder };
 
 export function SellerOrdersManager({
   orders,
