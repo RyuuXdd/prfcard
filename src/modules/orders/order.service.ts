@@ -43,6 +43,8 @@ export type OrderErrorCode =
   | "ORDER_NOT_FOUND"
   | "ORDER_ITEM_NOT_FOUND"
   | "ORDER_NOT_CANCELLABLE"
+  | "ORDER_NOT_PENDING_PAYMENT"
+  | "MANUAL_ORDER_REQUIRED"
   | "BUYER_IGN_LOCKED";
 
 export class OrderError extends Error {
@@ -144,6 +146,8 @@ export interface SellerOrderRecord {
   trackingToken: string;
   salesChannel: SalesChannel;
   buyerEmail: string | null;
+  buyerName: string | null;
+  buyerDiscordId: string | null;
   notes: string;
   currency: string;
   totalAmount: number;
@@ -196,7 +200,7 @@ type PrismaOrderDetail = Prisma.OrderGetPayload<{
   include: typeof ORDER_DETAIL_INCLUDE;
 }>;
 
-function generateOrderCode(now: Date): string {
+export function generateOrderCode(now: Date): string {
   const yy = String(now.getUTCFullYear()).slice(-2);
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(now.getUTCDate()).padStart(2, "0");
@@ -204,7 +208,7 @@ function generateOrderCode(now: Date): string {
   return `PRF-${yy}${mm}${dd}-${rand}`;
 }
 
-function generateTrackingToken(): string {
+export function generateTrackingToken(): string {
   return randomBytes(24).toString("hex");
 }
 
@@ -328,6 +332,8 @@ function mapPublicOrder(
 function mapSellerOrder(row: PrismaOrderDetail): SellerOrderRecord {
   return {
     ...mapOrderBase(row),
+    buyerName: row.buyerName,
+    buyerDiscordId: row.buyerDiscordId,
     refundRecords: mapSellerRefundRecords(row.refundRecords),
     items: row.items.map((item) => ({
       id: item.id,

@@ -103,18 +103,11 @@ export function SellerCatalogManager({
   const [savingCard, setSavingCard] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  const refreshData = async () => {
-    const [cardsRes, tagsRes, holdersRes, instancesRes, reviewsRes, ordersRes] =
-      await Promise.all([
-        fetch("/api/seller/cards", { credentials: "include" }),
-        fetch("/api/seller/tags", { credentials: "include" }),
-        fetch("/api/seller/holder-accounts", { credentials: "include" }),
-        fetch("/api/seller/card-instances", { credentials: "include" }),
-        fetch("/api/seller/payment-reviews?includeResolved=true", {
-          credentials: "include",
-        }),
-        fetch("/api/seller/orders", { credentials: "include" }),
-      ]);
+  const refreshCatalog = async () => {
+    const [cardsRes, tagsRes] = await Promise.all([
+      fetch("/api/seller/cards", { credentials: "include" }),
+      fetch("/api/seller/tags", { credentials: "include" }),
+    ]);
     if (cardsRes.ok) {
       const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
       setCards(data.cards);
@@ -123,11 +116,68 @@ export function SellerCatalogManager({
       const data = (await tagsRes.json()) as { tags: TagRecord[] };
       setTags(data.tags);
     }
+  };
+
+  const refreshInventory = async () => {
+    const [cardsRes, holdersRes, instancesRes] = await Promise.all([
+      fetch("/api/seller/cards", { credentials: "include" }),
+      fetch("/api/seller/holder-accounts", { credentials: "include" }),
+      fetch("/api/seller/card-instances", { credentials: "include" }),
+    ]);
+    if (cardsRes.ok) {
+      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
+      setCards(data.cards);
+    }
     if (holdersRes.ok) {
       const data = (await holdersRes.json()) as {
         holderAccounts: HolderAccountRecord[];
       };
       setHolderAccounts(data.holderAccounts);
+    }
+    if (instancesRes.ok) {
+      const data = (await instancesRes.json()) as {
+        cardInstances: CardInstanceRecord[];
+      };
+      setCardInstances(data.cardInstances);
+    }
+  };
+
+  const refreshOrders = async () => {
+    const [cardsRes, instancesRes, ordersRes] = await Promise.all([
+      fetch("/api/seller/cards", { credentials: "include" }),
+      fetch("/api/seller/card-instances", { credentials: "include" }),
+      fetch("/api/seller/orders", { credentials: "include" }),
+    ]);
+    if (cardsRes.ok) {
+      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
+      setCards(data.cards);
+    }
+    if (instancesRes.ok) {
+      const data = (await instancesRes.json()) as {
+        cardInstances: CardInstanceRecord[];
+      };
+      setCardInstances(data.cardInstances);
+    }
+    if (ordersRes.ok) {
+      const data = (await ordersRes.json()) as {
+        orders: SerializedSellerOrder[];
+      };
+      setSellerOrders(data.orders);
+    }
+  };
+
+  const refreshPaymentReviews = async () => {
+    const [cardsRes, instancesRes, reviewsRes, ordersRes] = await Promise.all([
+      fetch("/api/seller/cards", { credentials: "include" }),
+      fetch("/api/seller/card-instances", { credentials: "include" }),
+      fetch("/api/seller/payment-reviews?includeResolved=true", {
+        credentials: "include",
+      }),
+      fetch("/api/seller/orders", { credentials: "include" }),
+    ]);
+    if (cardsRes.ok) {
+      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
+      setCards(data.cards);
     }
     if (instancesRes.ok) {
       const data = (await instancesRes.json()) as {
@@ -148,6 +198,8 @@ export function SellerCatalogManager({
       setSellerOrders(data.orders);
     }
   };
+
+  const refreshData = refreshCatalog;
 
   const resetCardForm = () => {
     setEditingCardId(null);
@@ -374,17 +426,18 @@ export function SellerCatalogManager({
           cards={cards}
           holderAccounts={holderAccounts}
           cardInstances={cardInstances}
-          onInventoryChanged={refreshData}
+          onInventoryChanged={refreshInventory}
         />
       ) : activeTab === "orders" ? (
         <SellerOrdersManager
+          cards={cards}
           orders={sellerOrders}
-          onOrderChanged={refreshData}
+          onOrderChanged={refreshOrders}
         />
       ) : activeTab === "paymentReview" ? (
         <SellerPaymentReviewManager
           orders={paymentReviewOrders}
-          onResolved={refreshData}
+          onResolved={refreshPaymentReviews}
         />
       ) : activeTab === "tags" ? (
         <Card>

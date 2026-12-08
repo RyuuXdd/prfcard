@@ -49,6 +49,8 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
     const status =
       error.code === "OUT_OF_STOCK" ||
       error.code === "ORDER_NOT_CANCELLABLE" ||
+      error.code === "ORDER_NOT_PENDING_PAYMENT" ||
+      error.code === "MANUAL_ORDER_REQUIRED" ||
       error.code === "BUYER_IGN_LOCKED"
         ? 409
         : error.code === "ORDER_NOT_FOUND" ||

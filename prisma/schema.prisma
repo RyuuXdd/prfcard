@@ -81,6 +81,7 @@ enum OrderEventType {
   ORDER_EXPIRED
   ORDER_CANCELLED
   ORDER_REFUNDED
+  RESERVATION_EXTENDED
   BUYER_IGN_UPDATED
   ITEM_FRIEND_REQUEST_SENT
   ITEM_GIFTED
@@ -235,6 +236,8 @@ model Order {
   salesChannel                 SalesChannel             @default(WEBSITE)
   userId                       String?
   buyerEmail                   String?
+  buyerName                    String?
+  buyerDiscordId               String?
   notes                        String                   @default("")
   currency                     String
   totalAmount                  Int

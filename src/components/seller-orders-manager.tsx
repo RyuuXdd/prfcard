@@ -5,14 +5,17 @@ import {
   AlertCircle,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Gift,
   History,
   Receipt,
   RotateCcw,
   UserCheck,
   UserPlus,
+  XCircle,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { SellerManualOrderForm } from "@/components/seller-manual-order-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { readApiErrorMessage } from "@/lib/http-client";
 import { formatCurrencyAmount } from "@/modules/catalog/catalog.schemas";
+import type { ProfileCardRecord } from "@/modules/catalog/catalog.service";
 import type { SerializedSellerOrder } from "@/modules/orders/order.serializer";
 
 export type { SerializedSellerOrder };
@@ -108,13 +112,16 @@ function InlineRefundForm({
 }
 
 export function SellerOrdersManager({
+  cards,
   orders,
   onOrderChanged,
 }: {
+  cards: ProfileCardRecord[];
   orders: SerializedSellerOrder[];
   onOrderChanged: () => Promise<void>;
 }) {
   const t = useTranslations("seller.orders");
+  const tManual = useTranslations("seller.manualOrders");
   const tOrder = useTranslations("order");
 
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
@@ -197,8 +204,44 @@ export function SellerOrdersManager({
     }
   };
 
+  const handleManualAction = async (
+    orderId: string,
+    action: "extend" | "confirm-paid" | "cancel",
+  ) => {
+    setError(null);
+    setBusyKey(`manual:${orderId}:${action}`);
+    try {
+      const response = await fetch(
+        `/api/seller/manual-orders/${orderId}/${action}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body:
+            action === "extend"
+              ? JSON.stringify({ additionalMinutes: 30 })
+              : JSON.stringify({}),
+        },
+      );
+
+      if (!response.ok) {
+        setError(await readApiErrorMessage(response, tManual("actionFailed")));
+        return;
+      }
+
+      await onOrderChanged();
+    } catch {
+      setError(tManual("actionFailed"));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   return (
-    <Card data-testid="seller-orders-panel">
+    <div className="space-y-6">
+      <SellerManualOrderForm cards={cards} onCreated={onOrderChanged} />
+
+      <Card data-testid="seller-orders-panel">
       <CardHeader>
         <div className="flex items-center gap-2">
           <ClipboardList
@@ -268,11 +311,30 @@ export function SellerOrdersManager({
                       <Badge variant="outline">{order.salesChannel}</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {order.buyerEmail ?? "—"} ·{" "}
+                      {order.buyerName ? (
+                        <span className="font-medium text-foreground">
+                          {order.buyerName}
+                          {order.buyerDiscordId
+                            ? ` (${order.buyerDiscordId})`
+                            : ""}{" "}
+                          ·{" "}
+                        </span>
+                      ) : null}
+                      {order.buyerEmail ?? order.paymentMethod} ·{" "}
                       <span className="tabular-nums">
                         {new Date(order.createdAt).toLocaleString()}
                       </span>
                     </p>
+                    {order.salesChannel !== "WEBSITE" &&
+                    order.status === "PENDING_PAYMENT" ? (
+                      <p
+                        className="text-xs text-secondary tabular-nums"
+                        data-testid={`manual-expires-at-${order.orderCode}`}
+                      >
+                        {tManual("reservationExpiresLabel")}:{" "}
+                        {new Date(order.expiresAt).toLocaleString()}
+                      </p>
+                    ) : null}
                     {order.notes ? (
                       <p className="text-xs text-foreground">
                         {t("notesLabel")}: {order.notes}
@@ -284,6 +346,52 @@ export function SellerOrdersManager({
                     <span className="text-sm font-bold text-foreground tabular-nums">
                       {formatCurrencyAmount(order.totalAmount, order.currency)}
                     </span>
+                    {order.salesChannel !== "WEBSITE" &&
+                    order.status === "PENDING_PAYMENT" ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busyKey !== null}
+                          data-testid={`manual-extend-btn-${order.orderCode}`}
+                          onClick={() =>
+                            void handleManualAction(order.id, "extend")
+                          }
+                        >
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{tManual("extendButton")}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busyKey !== null}
+                          data-testid={`manual-confirm-paid-btn-${order.orderCode}`}
+                          onClick={() =>
+                            void handleManualAction(order.id, "confirm-paid")
+                          }
+                        >
+                          <CheckCircle2
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                          <span>{tManual("confirmPaidButton")}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={busyKey !== null}
+                          data-testid={`manual-cancel-btn-${order.orderCode}`}
+                          onClick={() =>
+                            void handleManualAction(order.id, "cancel")
+                          }
+                        >
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{tManual("cancelButton")}</span>
+                        </Button>
+                      </>
+                    ) : null}
                     {canFullRefund ? (
                       <Button
                         type="button"
@@ -561,5 +669,6 @@ export function SellerOrdersManager({
         )}
       </CardContent>
     </Card>
+    </div>
   );
 }
