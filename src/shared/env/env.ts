@@ -73,3 +73,32 @@ export function getVietQrWebhookSecret(
   const raw = source["VIETQR_WEBHOOK_SECRET"]?.trim();
   return raw && raw.length >= 16 ? raw : null;
 }
+
+const ALLOWED_DISCORD_WEBHOOK_HOSTS = new Set([
+  "discord.com",
+  "discordapp.com",
+  "ptb.discord.com",
+  "canary.discord.com",
+]);
+
+export function getDiscordWebhookUrl(
+  source: Record<string, string | undefined> = process.env,
+): string | null {
+  const raw = source["DISCORD_WEBHOOK_URL"]?.trim();
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (
+      parsed.protocol !== "https:" ||
+      !ALLOWED_DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) ||
+      !parsed.pathname.startsWith("/api/webhooks/")
+    ) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}

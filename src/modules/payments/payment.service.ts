@@ -9,6 +9,10 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { fromPrismaGameServer } from "@/infrastructure/db/game-server.mapper";
+import type {
+  OrderPaidNotificationInput,
+  PaymentReviewNotificationInput,
+} from "@/modules/notifications/notification.schemas";
 import type { SellerNotificationService } from "@/modules/notifications/notification.service";
 import { recordOrderEvent } from "@/modules/orders/order-events";
 import type { OrderService } from "@/modules/orders/order.service";
@@ -600,49 +604,37 @@ export class PaymentService {
     };
 
     type PostTxNotification =
-      | {
-          kind: "ORDER_PAID";
-          orderId: string;
-          orderCode: string;
-          salesChannel: "WEBSITE" | "DISCORD" | "OTHER";
-          totalAmount: number;
-          currency: string;
-          itemCount: number;
-          sourceLabel: string;
-        }
-      | {
-          kind: "ORDER_PAYMENT_REVIEW";
-          orderId: string;
-          orderCode: string;
-          reason: PaymentReviewReason;
-          expectedAmountVnd: number;
-          receivedAmountVnd: number;
-          uniqueTransactionId: string;
-        };
+      | { kind: "ORDER_PAID"; payload: OrderPaidNotificationInput }
+      | { kind: "ORDER_PAYMENT_REVIEW"; payload: PaymentReviewNotificationInput };
 
-    let postTxNotification: PostTxNotification | null = null;
-    let reconciliationResult: WebhookReconciliationResult;
+    let txResult: {
+      reconciliation: WebhookReconciliationResult;
+      notification: PostTxNotification | null;
+    };
 
     try {
-      reconciliationResult = await this.prisma.$transaction(async (tx) => {
+      txResult = await this.prisma.$transaction(async (tx) => {
         const duplicate = await this.findDuplicateResult(
           tx,
           parsed.transactionId,
         );
         if (duplicate) {
-          return duplicate;
+          return { reconciliation: duplicate, notification: null };
         }
 
         await this.orderService.expireOverdueOrders(tx);
 
         if (!matchedOrderCode) {
-          return this.recordUnmatchedTransaction(
-            tx,
-            parsed,
-            null,
-            rawPayloadJson,
-            now,
-          );
+          return {
+            reconciliation: await this.recordUnmatchedTransaction(
+              tx,
+              parsed,
+              null,
+              rawPayloadJson,
+              now,
+            ),
+            notification: null,
+          };
         }
 
         const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>`
@@ -653,13 +645,16 @@ export class PaymentService {
         `;
 
         if (lockedOrders.length === 0) {
-          return this.recordUnmatchedTransaction(
-            tx,
-            parsed,
-            matchedOrderCode,
-            rawPayloadJson,
-            now,
-          );
+          return {
+            reconciliation: await this.recordUnmatchedTransaction(
+              tx,
+              parsed,
+              matchedOrderCode,
+              rawPayloadJson,
+              now,
+            ),
+            notification: null,
+          };
         }
 
         const order = await tx.order.findUniqueOrThrow({
@@ -827,40 +822,52 @@ export class PaymentService {
           },
         });
 
+        let notification: PostTxNotification | null = null;
         if (outcome === "PAID_ON_TIME" || outcome === "AUTO_RECOVERED") {
-          postTxNotification = {
+          notification = {
             kind: "ORDER_PAID",
-            orderId: order.id,
-            orderCode: order.orderCode,
-            salesChannel: order.salesChannel,
-            totalAmount: order.totalAmount,
-            currency: order.currency,
-            itemCount: order.items.length,
-            sourceLabel:
-              outcome === "AUTO_RECOVERED"
-                ? "VietQR (Auto-Recovered)"
-                : "VietQR",
+            payload: {
+              orderId: order.id,
+              orderCode: order.orderCode,
+              salesChannel: order.salesChannel,
+              totalAmount: order.totalAmount,
+              currency: order.currency,
+              itemCount: order.items.length,
+              paymentMethodLabel:
+                outcome === "AUTO_RECOVERED"
+                  ? "VietQR (Auto-Recovered)"
+                  : "VietQR",
+            },
           };
-        } else if (outcome === "PAYMENT_REVIEW" && reviewReason) {
-          postTxNotification = {
+        } else if (
+          outcome === "PAYMENT_REVIEW" &&
+          nextOrderStatus === "PAYMENT_REVIEW" &&
+          reviewReason
+        ) {
+          notification = {
             kind: "ORDER_PAYMENT_REVIEW",
-            orderId: order.id,
-            orderCode: order.orderCode,
-            reason: reviewReason,
-            expectedAmountVnd: order.totalAmount,
-            receivedAmountVnd: parsed.amountVnd,
-            uniqueTransactionId: parsed.transactionId,
+            payload: {
+              orderId: order.id,
+              orderCode: order.orderCode,
+              reason: reviewReason,
+              expectedAmountVnd: order.totalAmount,
+              receivedAmountVnd: parsed.amountVnd,
+              uniqueTransactionId: parsed.transactionId,
+            },
           };
         }
 
         return {
-          duplicate: false,
-          outcome,
-          reviewReason,
-          orderId: order.id,
-          orderCode: order.orderCode,
-          orderStatus: nextOrderStatus,
-          transaction: mapTransactionRecord(createdTx),
+          reconciliation: {
+            duplicate: false,
+            outcome,
+            reviewReason,
+            orderId: order.id,
+            orderCode: order.orderCode,
+            orderStatus: nextOrderStatus,
+            transaction: mapTransactionRecord(createdTx),
+          },
+          notification,
         };
       });
     } catch (error) {
@@ -877,20 +884,23 @@ export class PaymentService {
       throw error;
     }
 
-    const pendingNotification = postTxNotification as PostTxNotification | null;
     if (
       this.notificationService &&
-      !reconciliationResult.duplicate &&
-      pendingNotification
+      !txResult.reconciliation.duplicate &&
+      txResult.notification
     ) {
-      if (pendingNotification.kind === "ORDER_PAID") {
-        await this.notificationService.notifyOrderPaid(pendingNotification);
+      if (txResult.notification.kind === "ORDER_PAID") {
+        await this.notificationService.notifyOrderPaid(
+          txResult.notification.payload,
+        );
       } else {
-        await this.notificationService.notifyPaymentReview(pendingNotification);
+        await this.notificationService.notifyPaymentReview(
+          txResult.notification.payload,
+        );
       }
     }
 
-    return reconciliationResult;
+    return txResult.reconciliation;
   }
 
   async listPaymentReviewOrders(options?: {
@@ -986,7 +996,7 @@ export class PaymentService {
     if (this.notificationService) {
       await this.notificationService.notifyOrderPaid({
         ...approvedSummary,
-        sourceLabel: "Payment Review Approved",
+        paymentMethodLabel: "Payment Review Approved",
       });
     }
 

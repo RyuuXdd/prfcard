@@ -36,6 +36,10 @@ import {
   type SerializedPaymentReviewOrder,
 } from "@/components/seller-payment-review-manager";
 import { SellerRevenueDashboard } from "@/components/seller-revenue-dashboard";
+import {
+  SELLER_WORKSPACE_TABS,
+  type SellerWorkspaceTab,
+} from "@/components/seller-workspace-tabs";
 import { Link } from "@/i18n/navigation";
 import { readApiErrorMessage } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
@@ -51,14 +55,7 @@ import type { SerializedSellerNotification } from "@/modules/notifications/notif
 import type { SerializedRevenueReport } from "@/modules/reporting/revenue.serializer";
 import { getAvailableServers } from "@/shared/domain/game-server";
 
-export type SellerWorkspaceTab =
-  | "cards"
-  | "inventory"
-  | "orders"
-  | "paymentReview"
-  | "notifications"
-  | "revenue"
-  | "tags";
+export type { SellerWorkspaceTab };
 
 export interface SellerCatalogManagerProps {
   initialCards: ProfileCardRecord[];
@@ -71,9 +68,32 @@ export interface SellerCatalogManagerProps {
   initialNotifications: SerializedSellerNotification[];
   initialUnreadNotificationCount: number;
   initialTab?: SellerWorkspaceTab;
+  initialOrderCode?: string;
 }
 
 const readResponseError = readApiErrorMessage;
+
+function scrollOrderIntoView(
+  orderCode: string,
+  targetTab: "orders" | "paymentReview",
+) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const safeCode = orderCode.replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeCode) {
+    return;
+  }
+  window.setTimeout(() => {
+    const selector =
+      targetTab === "paymentReview"
+        ? `[data-testid="payment-review-order-${safeCode}"], [data-testid="resolved-review-order-${safeCode}"]`
+        : `[data-testid="seller-order-${safeCode}"]`;
+    document
+      .querySelector(selector)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 60);
+}
 
 export function SellerCatalogManager({
   initialCards,
@@ -86,6 +106,7 @@ export function SellerCatalogManager({
   initialNotifications,
   initialUnreadNotificationCount,
   initialTab = "cards",
+  initialOrderCode,
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
@@ -111,6 +132,17 @@ export function SellerCatalogManager({
   >(initialNotifications);
   const [unreadNotificationCount, setUnreadNotificationCount] =
     React.useState<number>(initialUnreadNotificationCount);
+  const [notificationsUnreadOnly, setNotificationsUnreadOnly] =
+    React.useState(false);
+
+  React.useEffect(() => {
+    if (
+      initialOrderCode &&
+      (initialTab === "orders" || initialTab === "paymentReview")
+    ) {
+      scrollOrderIntoView(initialOrderCode, initialTab);
+    }
+  }, [initialOrderCode, initialTab]);
   const [error, setError] = React.useState<string | null>(null);
 
   // Tag CRUD state
@@ -192,8 +224,11 @@ export function SellerCatalogManager({
       setRevenueReport(data.report);
     }
   };
-  const fetchNotifications = async () => {
-    const res = await fetch("/api/seller/notifications", {
+  const fetchNotifications = async (unreadOnly = notificationsUnreadOnly) => {
+    const url = unreadOnly
+      ? "/api/seller/notifications?unreadOnly=true"
+      : "/api/seller/notifications";
+    const res = await fetch(url, {
       credentials: "include",
     });
     if (res.ok) {
@@ -204,6 +239,11 @@ export function SellerCatalogManager({
       setNotifications(data.notifications);
       setUnreadNotificationCount(data.unreadCount);
     }
+  };
+
+  const handleNotificationFilterChange = async (nextUnreadOnly: boolean) => {
+    setNotificationsUnreadOnly(nextUnreadOnly);
+    await fetchNotifications(nextUnreadOnly);
   };
 
   const refreshCatalog = async () => {
@@ -225,23 +265,18 @@ export function SellerCatalogManager({
     ]);
   };
 
-  const handleOpenOrderFromNotification = (
+  const handleOpenOrderFromNotification = async (
     orderCode: string,
     targetTab: "orders" | "paymentReview",
   ) => {
     setActiveTab(targetTab);
     setError(null);
-    if (typeof window !== "undefined") {
-      window.setTimeout(() => {
-        const selector =
-          targetTab === "paymentReview"
-            ? `[data-testid="review-order-${orderCode}"]`
-            : `[data-testid="seller-order-${orderCode}"]`;
-        document
-          .querySelector(selector)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 60);
+    if (targetTab === "paymentReview") {
+      await fetchPaymentReviews();
+    } else {
+      await fetchOrders();
     }
+    scrollOrderIntoView(orderCode, targetTab);
   };
 
   const refreshPaymentReviews = refreshOrders;
@@ -429,17 +464,7 @@ export function SellerCatalogManager({
         aria-label={t("tabs.ariaLabel")}
         className="inline-flex flex-wrap rounded-xl border border-border/70 bg-card/70 p-1"
       >
-        {(
-          [
-            "cards",
-            "inventory",
-            "orders",
-            "paymentReview",
-            "notifications",
-            "revenue",
-            "tags",
-          ] as const
-        ).map((tab) => (
+        {SELLER_WORKSPACE_TABS.map((tab) => (
             <button
               key={tab}
               type="button"
@@ -501,8 +526,12 @@ export function SellerCatalogManager({
         <SellerNotificationCenter
           notifications={notifications}
           unreadCount={unreadNotificationCount}
-          onNotificationsChanged={fetchNotifications}
-          onOpenOrder={handleOpenOrderFromNotification}
+          unreadOnly={notificationsUnreadOnly}
+          onFilterChange={handleNotificationFilterChange}
+          onNotificationsChanged={() => fetchNotifications()}
+          onOpenOrder={(code, targetTab) =>
+            void handleOpenOrderFromNotification(code, targetTab)
+          }
         />
       ) : activeTab === "revenue" ? (
         <SellerRevenueDashboard initialReport={revenueReport} />

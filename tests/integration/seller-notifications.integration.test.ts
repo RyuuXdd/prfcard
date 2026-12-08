@@ -193,32 +193,85 @@ describe("Dual-Channel Seller Notifications (Discord Webhook + Notification Cent
     });
     await manualOrders.confirmManualOrderPaid(manualOrder.id);
 
-    // Verify Discord port received exactly 4 structured alerts in chronological order
+    // Extra stray transfer on an already-PAID order must NOT emit a misleading Payment Review alert
+    await payments.processVietQrWebhook({
+      transactionId: "TX-STRAY-AFTER-PAID",
+      amountVnd: 250000,
+      transferContent: paidOrder.orderCode,
+      transactionDate: clock.now(),
+    });
+
+    // Verify Discord port received exact 4 structured alerts in chronological order
     expect(discordFake.sentAlerts).toHaveLength(4);
-    expect(discordFake.sentAlerts[0]!.title).toBe(
-      `Order Paid: ${paidOrder.orderCode}`,
-    );
-    expect(discordFake.sentAlerts[0]!.description).toContain("250,000 VND");
+    expect(discordFake.sentAlerts[0]).toEqual({
+      title: `Order Paid: ${paidOrder.orderCode}`,
+      description: `WEBSITE Order ${paidOrder.orderCode} (250,000 VND, 1 copy) is now Paid via VietQR and ready for In-Game Gift fulfillment.`,
+      fields: [
+        { name: "Order Code", value: paidOrder.orderCode, inline: true },
+        { name: "Sales Channel", value: "WEBSITE", inline: true },
+        { name: "Total", value: "250,000 VND", inline: true },
+        { name: "Copies", value: "1", inline: true },
+        {
+          name: "Seller Link",
+          value: `http://localhost:3000/seller?tab=orders&order=${paidOrder.orderCode}`,
+          inline: false,
+        },
+      ],
+      sentAt: new Date("2026-12-08T10:01:00.000Z"),
+    });
 
-    expect(discordFake.sentAlerts[1]!.title).toBe(
-      `Buyer IGN Updated: ${paidOrder.orderCode}`,
-    );
-    expect(discordFake.sentAlerts[1]!.description).toContain(
-      "InitialIgnOne → CorrectedIgnOne",
-    );
+    expect(discordFake.sentAlerts[1]).toEqual({
+      title: `Buyer IGN Updated: ${paidOrder.orderCode}`,
+      description: `Buyer updated IGN on ${paidOrder.orderCode} (ML Bellona Portrait · Asia): InitialIgnOne → CorrectedIgnOne.`,
+      fields: [
+        { name: "Order Code", value: paidOrder.orderCode, inline: true },
+        { name: "Profile Card", value: "ML Bellona Portrait", inline: true },
+        { name: "Game Server", value: "Asia", inline: true },
+        { name: "Previous IGN", value: "InitialIgnOne", inline: true },
+        { name: "New IGN", value: "CorrectedIgnOne", inline: true },
+        {
+          name: "Seller Link",
+          value: `http://localhost:3000/seller?tab=orders&order=${paidOrder.orderCode}`,
+          inline: false,
+        },
+      ],
+      sentAt: new Date("2026-12-08T10:02:00.000Z"),
+    });
 
-    expect(discordFake.sentAlerts[2]!.title).toBe(
-      `Payment Review Required: ${reviewOrder.orderCode}`,
-    );
-    expect(discordFake.sentAlerts[2]!.description).toContain("Amount Mismatch");
-    expect(discordFake.sentAlerts[2]!.description).toContain(
-      "TX-NOTIFY-REVIEW-1",
-    );
+    expect(discordFake.sentAlerts[2]).toEqual({
+      title: `Payment Review Required: ${reviewOrder.orderCode}`,
+      description: `Order ${reviewOrder.orderCode} entered Payment Review (Amount Mismatch). Expected 250,000 VND, received 100,000 VND (TX: TX-NOTIFY-REVIEW-1).`,
+      fields: [
+        { name: "Order Code", value: reviewOrder.orderCode, inline: true },
+        { name: "Reason", value: "Amount Mismatch", inline: true },
+        { name: "Expected", value: "250,000 VND", inline: true },
+        { name: "Received", value: "100,000 VND", inline: true },
+        { name: "Transaction ID", value: "TX-NOTIFY-REVIEW-1", inline: true },
+        {
+          name: "Seller Link",
+          value: `http://localhost:3000/seller?tab=paymentReview&order=${reviewOrder.orderCode}`,
+          inline: false,
+        },
+      ],
+      sentAt: new Date("2026-12-08T10:03:00.000Z"),
+    });
 
-    expect(discordFake.sentAlerts[3]!.title).toBe(
-      `Order Paid: ${manualOrder.orderCode}`,
-    );
-    expect(discordFake.sentAlerts[3]!.description).toContain("$14");
+    expect(discordFake.sentAlerts[3]).toEqual({
+      title: `Order Paid: ${manualOrder.orderCode}`,
+      description: `DISCORD Order ${manualOrder.orderCode} ($14, 1 copy) is now Paid via PayPal and ready for In-Game Gift fulfillment.`,
+      fields: [
+        { name: "Order Code", value: manualOrder.orderCode, inline: true },
+        { name: "Sales Channel", value: "DISCORD", inline: true },
+        { name: "Total", value: "$14", inline: true },
+        { name: "Copies", value: "1", inline: true },
+        {
+          name: "Seller Link",
+          value: `http://localhost:3000/seller?tab=orders&order=${manualOrder.orderCode}`,
+          inline: false,
+        },
+      ],
+      sentAt: new Date("2026-12-08T10:04:00.000Z"),
+    });
 
     // Verify persisted Notification Center records (newest first, all unread)
     const feed = await notifications.listNotifications();

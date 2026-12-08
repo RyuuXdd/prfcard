@@ -1,10 +1,11 @@
 import { headers } from "next/headers";
 import { ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { SellerCatalogManager } from "@/components/seller-catalog-manager";
 import {
-  SellerCatalogManager,
+  isSellerWorkspaceTab,
   type SellerWorkspaceTab,
-} from "@/components/seller-catalog-manager";
+} from "@/components/seller-workspace-tabs";
 import { SellerSignOutButton } from "@/components/seller-signout-button";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { Badge } from "@/components/ui/badge";
@@ -29,32 +30,20 @@ import { serializeRevenueReport } from "@/modules/reporting/revenue.serializer";
 
 export const dynamic = "force-dynamic";
 
-const VALID_SELLER_TABS: ReadonlySet<SellerWorkspaceTab> = new Set([
-  "cards",
-  "inventory",
-  "orders",
-  "paymentReview",
-  "notifications",
-  "revenue",
-  "tags",
-]);
-
 export default async function SellerBackofficePage({
   params,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams?: Promise<{ tab?: string }>;
+  searchParams?: Promise<{ tab?: string; order?: string }>;
 }) {
   const { locale } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
-  const requestedTab = resolvedSearchParams?.tab as
-    | SellerWorkspaceTab
-    | undefined;
-  const initialTab: SellerWorkspaceTab =
-    requestedTab && VALID_SELLER_TABS.has(requestedTab)
-      ? requestedTab
-      : "cards";
+  const requestedTab = resolvedSearchParams?.tab;
+  const initialTab: SellerWorkspaceTab = isSellerWorkspaceTab(requestedTab)
+    ? requestedTab
+    : "cards";
+  const initialOrderCode = resolvedSearchParams?.order?.trim() || undefined;
   setRequestLocale(locale);
 
   const requestHeaders = await headers();
@@ -169,6 +158,7 @@ export default async function SellerBackofficePage({
           initialNotifications={serializedNotifications}
           initialUnreadNotificationCount={notificationList.unreadCount}
           initialTab={initialTab}
+          initialOrderCode={initialOrderCode}
         />
       </main>
     </div>

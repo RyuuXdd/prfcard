@@ -12,6 +12,7 @@ import {
   fromPrismaGameServer,
   toPrismaGameServer,
 } from "@/infrastructure/db/game-server.mapper";
+import type { BuyerIgnUpdatedNotificationInput } from "@/modules/notifications/notification.schemas";
 import type { SellerNotificationService } from "@/modules/notifications/notification.service";
 import type { Clock } from "@/shared/clock/clock";
 import type { GameServer } from "@/shared/domain/game-server";
@@ -701,16 +702,7 @@ export class OrderService {
     const parsed = updateBuyerIgnSchema.parse(input);
     const now = this.clock.now();
 
-    let ignNotificationPayload: {
-      orderId: string;
-      orderCode: string;
-      cardTitle: string;
-      gameServer: GameServer;
-      previousIgn: string;
-      newIgn: string;
-    } | null = null;
-
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const txResult = await this.prisma.$transaction(async (tx) => {
       await this.expireOverdueOrders(tx);
 
       const lockedOrderId = await this.lockOrderIdByTrackingToken(
@@ -740,7 +732,10 @@ export class OrderService {
       }
 
       if (targetItem.buyerIgn === parsed.buyerIgn) {
-        return order;
+        return {
+          updatedOrder: order,
+          notificationPayload: null as BuyerIgnUpdatedNotificationInput | null,
+        };
       }
 
       const previousIgn = targetItem.buyerIgn;
@@ -772,28 +767,31 @@ export class OrderService {
         createdAt: now,
       });
 
-      ignNotificationPayload = {
-        orderId: order.id,
-        orderCode: order.orderCode,
-        cardTitle: targetItem.cardTitleSnapshot,
-        gameServer: serverName,
-        previousIgn,
-        newIgn: parsed.buyerIgn,
-      };
-
-      return tx.order.findUniqueOrThrow({
+      const updatedOrder = await tx.order.findUniqueOrThrow({
         where: { id: order.id },
         include: ORDER_DETAIL_INCLUDE,
       });
+
+      return {
+        updatedOrder,
+        notificationPayload: {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          cardTitle: targetItem.cardTitleSnapshot,
+          gameServer: serverName,
+          previousIgn,
+          newIgn: parsed.buyerIgn,
+        } satisfies BuyerIgnUpdatedNotificationInput,
+      };
     });
 
-    if (this.notificationService && ignNotificationPayload) {
+    if (this.notificationService && txResult.notificationPayload) {
       await this.notificationService.notifyBuyerIgnUpdated(
-        ignNotificationPayload,
+        txResult.notificationPayload,
       );
     }
 
-    return mapPublicOrder(updated, this.config.vietqr);
+    return mapPublicOrder(txResult.updatedOrder, this.config.vietqr);
   }
 
   async cancelUnpaidOrderByTrackingToken(

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { getDiscordWebhookUrl } from "@/shared/env/env";
 import type {
   DiscordAlertPayload,
   DiscordNotificationPort,
@@ -6,16 +6,7 @@ import type {
 
 const DISCORD_TIMEOUT_MS = 5_000;
 
-export function getDiscordWebhookUrl(
-  source: Record<string, string | undefined> = process.env,
-): string | null {
-  const raw = source["DISCORD_WEBHOOK_URL"]?.trim();
-  if (!raw) {
-    return null;
-  }
-  const parsed = z.url().safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
+export { getDiscordWebhookUrl };
 
 export class DiscordWebhookAdapter implements DiscordNotificationPort {
   constructor(

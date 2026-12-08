@@ -20,7 +20,7 @@ describe("Seller notification schemas & Discord Webhook adapter", () => {
         totalAmount: 250000,
         currency: "VND",
         itemCount: 1,
-        sourceLabel: "VietQR",
+        paymentMethodLabel: "VietQR",
       },
       "https://prfcard.example/",
     );
@@ -94,6 +94,21 @@ describe("Seller notification schemas & Discord Webhook adapter", () => {
   it("handles unset Discord webhook URL as a safe no-op and never leaks secret URLs in errors", async () => {
     expect(getDiscordWebhookUrl({ DISCORD_WEBHOOK_URL: "" })).toBeNull();
     expect(getDiscordWebhookUrl({ DISCORD_WEBHOOK_URL: "not-a-url" })).toBeNull();
+    expect(
+      getDiscordWebhookUrl({
+        DISCORD_WEBHOOK_URL: "http://discord.com/api/webhooks/123/abc",
+      }),
+    ).toBeNull();
+    expect(
+      getDiscordWebhookUrl({
+        DISCORD_WEBHOOK_URL: "https://evil.example/api/webhooks/123/abc",
+      }),
+    ).toBeNull();
+    expect(
+      getDiscordWebhookUrl({
+        DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/123/abc",
+      }),
+    ).toBe("https://discord.com/api/webhooks/123/abc");
 
     const fetchNoop = vi.fn<typeof fetch>();
     const noopAdapter = new DiscordWebhookAdapter(() => null, fetchNoop);

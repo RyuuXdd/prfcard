@@ -479,7 +479,7 @@ export class ManualOrderService {
         totalAmount: order.totalAmount,
         currency: order.currency,
         itemCount: order.items.length,
-        sourceLabel: order.paymentMethod,
+        paymentMethodLabel: order.paymentMethod,
       };
     });
 

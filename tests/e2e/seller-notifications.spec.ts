@@ -190,7 +190,7 @@ test.describe("Dual-Channel Seller Notifications & Notification Center E2E", () 
     ).toContainText("2");
     await expect(paidNotif).toHaveAttribute("data-is-read", "true");
 
-    // 6. Click "Open Order" on Payment Review notification -> lands on Payment Review tab with the flagged order
+    // 6. Click "Open Order" on Payment Review notification -> lands on Payment Review tab and renders the newly flagged order
     await reviewNotif
       .locator('[data-testid^="notification-open-order-"]')
       .click();
@@ -198,6 +198,9 @@ test.describe("Dual-Channel Seller Notifications & Notification Center E2E", () 
       "aria-selected",
       "true",
     );
+    await expect(
+      page.getByTestId(`payment-review-order-${reviewOrderCode}`),
+    ).toBeVisible();
 
     // 7. Return to Notifications and click "Mark All as Read" -> unread drops to 0 and Unread filter shows empty
     await page.getByTestId("seller-tab-notifications").click();

@@ -28,8 +28,7 @@ export const listNotificationsQuerySchema = z.object({
       if (val === undefined || val === "") {
         return 100;
       }
-      const parsed = typeof val === "number" ? val : Number.parseInt(val, 10);
-      return Number.isNaN(parsed) ? Number.NaN : parsed;
+      return typeof val === "number" ? val : Number.parseInt(val, 10);
     })
     .pipe(z.number().int().min(1).max(200)),
 });
@@ -45,7 +44,7 @@ export interface OrderPaidNotificationInput {
   totalAmount: number;
   currency: string;
   itemCount: number;
-  sourceLabel?: string;
+  paymentMethodLabel?: string;
 }
 
 export interface PaymentReviewNotificationInput {
@@ -97,9 +96,11 @@ export function buildOrderPaidNotification(
 ): BuiltSellerNotification {
   const formattedTotal = formatCurrencyAmount(input.totalAmount, input.currency);
   const copyLabel = input.itemCount === 1 ? "1 copy" : `${input.itemCount} copies`;
-  const sourceSuffix = input.sourceLabel ? ` via ${input.sourceLabel}` : "";
+  const paymentMethodSuffix = input.paymentMethodLabel
+    ? ` via ${input.paymentMethodLabel}`
+    : "";
   const title = `Order Paid: ${input.orderCode}`;
-  const message = `${input.salesChannel} Order ${input.orderCode} (${formattedTotal}, ${copyLabel}) is now Paid${sourceSuffix} and ready for In-Game Gift fulfillment.`;
+  const message = `${input.salesChannel} Order ${input.orderCode} (${formattedTotal}, ${copyLabel}) is now Paid${paymentMethodSuffix} and ready for In-Game Gift fulfillment.`;
   const link = buildSellerOrderLink(publicBaseUrl, "orders", input.orderCode);
 
   return {

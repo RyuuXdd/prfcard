@@ -25,6 +25,8 @@ import type { SerializedSellerNotification } from "@/modules/notifications/notif
 export interface SellerNotificationCenterProps {
   notifications: SerializedSellerNotification[];
   unreadCount: number;
+  unreadOnly: boolean;
+  onFilterChange: (unreadOnly: boolean) => Promise<void>;
   onNotificationsChanged: () => Promise<void>;
   onOpenOrder: (
     orderCode: string,
@@ -35,19 +37,19 @@ export interface SellerNotificationCenterProps {
 export function SellerNotificationCenter({
   notifications,
   unreadCount,
+  unreadOnly,
+  onFilterChange,
   onNotificationsChanged,
   onOpenOrder,
 }: SellerNotificationCenterProps) {
   const t = useTranslations("seller.notifications");
-  const [filterMode, setFilterMode] = React.useState<"all" | "unread">("all");
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [markingAll, setMarkingAll] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const visibleNotifications =
-    filterMode === "unread"
-      ? notifications.filter((item) => !item.isRead)
-      : notifications;
+  const visibleNotifications = unreadOnly
+    ? notifications.filter((item) => !item.isRead)
+    : notifications;
 
   const handleMarkRead = async (id: string) => {
     setBusyId(id);
@@ -121,11 +123,11 @@ export function SellerNotificationCenter({
           <div className="inline-flex rounded-lg border border-border/60 bg-background/50 p-0.5 text-xs">
             <button
               type="button"
-              onClick={() => setFilterMode("all")}
+              onClick={() => void onFilterChange(false)}
               data-testid="notifications-filter-all"
               className={cn(
                 "cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors",
-                filterMode === "all"
+                !unreadOnly
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
@@ -134,11 +136,11 @@ export function SellerNotificationCenter({
             </button>
             <button
               type="button"
-              onClick={() => setFilterMode("unread")}
+              onClick={() => void onFilterChange(true)}
               data-testid="notifications-filter-unread"
               className={cn(
                 "cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors",
-                filterMode === "unread"
+                unreadOnly
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
@@ -183,7 +185,7 @@ export function SellerNotificationCenter({
             className="py-8 text-center text-sm text-muted-foreground"
             data-testid="notifications-empty"
           >
-            {filterMode === "unread" ? t("emptyUnread") : t("empty")}
+            {unreadOnly ? t("emptyUnread") : t("empty")}
           </p>
         ) : (
           <ul
