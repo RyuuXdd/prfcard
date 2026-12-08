@@ -1,27 +1,47 @@
 import { describe, expect, it } from "vitest";
+import { formatUsdCents } from "@/modules/catalog/catalog.schemas";
 import {
   aggregateRevenueReport,
   revenueReportQuerySchema,
 } from "@/modules/reporting/revenue.schemas";
 
 describe("Multi-currency, multi-channel revenue reporting schemas & aggregation", () => {
-  it("parses inclusive date bounds and rejects inverted date ranges", () => {
+  it("parses inclusive date bounds and rejects inverted dates, impossible calendar dates, and invalid sales channels", () => {
     const parsed = revenueReportQuerySchema.parse({
       from: "2026-12-01",
       to: "2026-12-08",
-      salesChannel: "DISCORD",
+      salesChannel: "discord",
     });
 
     expect(parsed.from?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
     expect(parsed.to?.toISOString()).toBe("2026-12-08T23:59:59.999Z");
     expect(parsed.salesChannel).toBe("DISCORD");
 
+    // Inverted date range
     expect(() =>
       revenueReportQuerySchema.parse({
         from: "2026-12-10",
         to: "2026-12-01",
       }),
     ).toThrow();
+
+    // Impossible calendar date (must NOT silently roll over to 2026-03-02)
+    expect(() =>
+      revenueReportQuerySchema.parse({
+        from: "2026-02-30",
+      }),
+    ).toThrow();
+
+    // Invalid sales channel
+    expect(() =>
+      revenueReportQuerySchema.parse({
+        salesChannel: "INVALID_CHANNEL",
+      }),
+    ).toThrow();
+
+    // Negative USD net amounts render sign before dollar symbol
+    expect(formatUsdCents(-1500)).toBe("-$15");
+    expect(formatUsdCents(-1450)).toBe("-$14.50");
   });
 
   it("separates VND and USD strictly without conflating currencies and deducts partial/full refunds accurately", () => {

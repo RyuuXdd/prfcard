@@ -1,26 +1,64 @@
 import { z } from "zod";
 import type { OrderItemStatus, SalesChannel } from "@/generated/prisma/client";
 
-export const revenueSalesChannelFilterSchema = z
-  .enum(["ALL", "WEBSITE", "DISCORD", "OTHER"])
-  .default("ALL");
+export const revenueSalesChannelFilterSchema = z.enum([
+  "ALL",
+  "WEBSITE",
+  "DISCORD",
+  "OTHER",
+]);
 
 export type RevenueSalesChannelFilter = z.infer<
   typeof revenueSalesChannelFilterSchema
 >;
 
-const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function parseDateBound(raw: string, bound: "start" | "end"): Date {
+function parseDateBound(raw: string, bound: "start" | "end"): Date | null {
   const trimmed = raw.trim();
-  if (DATE_ONLY_PATTERN.test(trimmed)) {
-    return new Date(
+  const dateOnlyMatch = DATE_ONLY_PATTERN.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const ms =
       bound === "start"
-        ? `${trimmed}T00:00:00.000Z`
-        : `${trimmed}T23:59:59.999Z`,
-    );
+        ? Date.UTC(year, month - 1, day, 0, 0, 0, 0)
+        : Date.UTC(year, month - 1, day, 23, 59, 59, 999);
+    const parsed = new Date(ms);
+    if (
+      parsed.getUTCFullYear() !== year ||
+      parsed.getUTCMonth() !== month - 1 ||
+      parsed.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    return parsed;
   }
-  return new Date(trimmed);
+
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function parseOptionalDateBound(
+  raw: string | undefined,
+  field: "from" | "to",
+  bound: "start" | "end",
+  ctx: z.RefinementCtx,
+): Date | null | typeof z.NEVER {
+  if (!raw) {
+    return null;
+  }
+  const parsed = parseDateBound(raw, bound);
+  if (!parsed) {
+    ctx.addIssue({
+      code: "custom",
+      path: [field],
+      message: `Invalid '${field}' date (expected valid YYYY-MM-DD or ISO-8601)`,
+    });
+    return z.NEVER;
+  }
+  return parsed;
 }
 
 const optionalDateStringSchema = z
@@ -29,40 +67,27 @@ const optionalDateStringSchema = z
   .optional()
   .transform((val) => (val && val.length > 0 ? val : undefined));
 
+const salesChannelQueryParamSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val.toUpperCase() : "ALL"))
+  .pipe(revenueSalesChannelFilterSchema);
+
 export const revenueReportQuerySchema = z
   .object({
     from: optionalDateStringSchema,
     to: optionalDateStringSchema,
-    salesChannel: revenueSalesChannelFilterSchema.optional().default("ALL"),
+    salesChannel: salesChannelQueryParamSchema,
   })
   .transform((val, ctx) => {
-    let fromDate: Date | null = null;
-    let toDate: Date | null = null;
-
-    if (val.from) {
-      const parsed = parseDateBound(val.from, "start");
-      if (Number.isNaN(parsed.getTime())) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["from"],
-          message: "Invalid 'from' date format (expected YYYY-MM-DD or ISO-8601)",
-        });
-        return z.NEVER;
-      }
-      fromDate = parsed;
+    const fromDate = parseOptionalDateBound(val.from, "from", "start", ctx);
+    if (fromDate === z.NEVER) {
+      return z.NEVER;
     }
-
-    if (val.to) {
-      const parsed = parseDateBound(val.to, "end");
-      if (Number.isNaN(parsed.getTime())) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["to"],
-          message: "Invalid 'to' date format (expected YYYY-MM-DD or ISO-8601)",
-        });
-        return z.NEVER;
-      }
-      toDate = parsed;
+    const toDate = parseOptionalDateBound(val.to, "to", "end", ctx);
+    if (toDate === z.NEVER) {
+      return z.NEVER;
     }
 
     if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
@@ -94,6 +119,7 @@ export interface RevenueRefundInputRow {
   salesChannel: SalesChannel;
   currency: string;
   amount: number;
+  refundedItemCount?: number;
 }
 
 export interface CurrencyRevenueSummary {
@@ -189,42 +215,35 @@ export function aggregateRevenueReport(
   for (const order of paidOrders) {
     const itemCount = order.items.length;
     const giftedCount = order.items.filter((i) => i.status === "GIFTED").length;
-    const refundedCount = order.items.filter(
-      (i) => i.status === "REFUNDED",
-    ).length;
 
     totals.paidOrderCount += 1;
     totals.paidItemCount += itemCount;
     totals.giftedItemCount += giftedCount;
-    totals.refundedItemCount += refundedCount;
 
-    const currBucket = getCurrencyBucket(order.currency);
-    currBucket.grossAmount += order.totalAmount;
-    currBucket.paidOrderCount += 1;
-    currBucket.paidItemCount += itemCount;
-    currBucket.giftedItemCount += giftedCount;
-    currBucket.refundedItemCount += refundedCount;
-
-    const chanBucket = getChannelCurrencyBucket(
-      order.salesChannel,
-      order.currency,
-    );
-    chanBucket.grossAmount += order.totalAmount;
-    chanBucket.paidOrderCount += 1;
-    chanBucket.paidItemCount += itemCount;
-    chanBucket.giftedItemCount += giftedCount;
-    chanBucket.refundedItemCount += refundedCount;
+    const buckets = [
+      getCurrencyBucket(order.currency),
+      getChannelCurrencyBucket(order.salesChannel, order.currency),
+    ];
+    for (const bucket of buckets) {
+      bucket.grossAmount += order.totalAmount;
+      bucket.paidOrderCount += 1;
+      bucket.paidItemCount += itemCount;
+      bucket.giftedItemCount += giftedCount;
+    }
   }
 
   for (const refund of paidOrderRefunds) {
-    const currBucket = getCurrencyBucket(refund.currency);
-    currBucket.refundedAmount += refund.amount;
+    const refundedItems = refund.refundedItemCount ?? 1;
+    totals.refundedItemCount += refundedItems;
 
-    const chanBucket = getChannelCurrencyBucket(
-      refund.salesChannel,
-      refund.currency,
-    );
-    chanBucket.refundedAmount += refund.amount;
+    const buckets = [
+      getCurrencyBucket(refund.currency),
+      getChannelCurrencyBucket(refund.salesChannel, refund.currency),
+    ];
+    for (const bucket of buckets) {
+      bucket.refundedAmount += refund.amount;
+      bucket.refundedItemCount += refundedItems;
+    }
   }
 
   const byCurrency = [...currencyMap.values()]

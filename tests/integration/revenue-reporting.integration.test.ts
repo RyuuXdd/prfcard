@@ -181,6 +181,8 @@ describe("Multi-Currency, Multi-Channel Revenue Reporting (real PostgreSQL)", ()
       webPaidOrder.items[0]!.id,
       { status: "GIFTED" },
     );
+    // Refund item 2 on Day 2 (2026-12-03) to verify cross-date refund attribution!
+    clock.setNow(new Date("2026-12-03T12:00:00.000Z"));
     await fulfillment.processRefund(webPaidOrder.id, {
       orderItemId: webPaidOrder.items[1]!.id,
       refundTransactionRef: "VCB-PARTIAL-01",
@@ -406,8 +408,61 @@ describe("Multi-Currency, Multi-Channel Revenue Reporting (real PostgreSQL)", ()
     });
 
     // ------------------------------------------------------------------
-    // Assertion 3: Date-range filtering (2026-12-05 .. 2026-12-05 -> DISCORD only)
+    // Assertion 3: Date-range filtering (including cross-date refund & single-ended bounds)
+    // - 2026-12-01 only: WEBSITE paid (500k VND), 0 refunds on Dec 1 (refund happened Dec 3)
+    // - 2026-12-03 only: 0 paid orders, 1 RefundRecord (250k VND), 1 refundedItemCount, net -250k VND
+    // - 2026-12-05 only: DISCORD USD paid (2900 cents)
+    // - from=2026-12-05 (single-ended): DISCORD + OTHER USD only
+    // - to=2026-12-03 (single-ended): WEBSITE VND paid + partial refund (net 250k VND)
     // ------------------------------------------------------------------
+    const dec1Only = await reporting.getRevenueReport({
+      from: "2026-12-01",
+      to: "2026-12-01",
+    });
+    expect(dec1Only.totals).toEqual({
+      paidOrderCount: 1,
+      paidItemCount: 2,
+      giftedItemCount: 1,
+      refundedItemCount: 0,
+      refundRecordCount: 0,
+    });
+    expect(dec1Only.byCurrency).toEqual([
+      {
+        currency: "VND",
+        grossAmount: 500000,
+        refundedAmount: 0,
+        netAmount: 500000,
+        paidOrderCount: 1,
+        paidItemCount: 2,
+        giftedItemCount: 1,
+        refundedItemCount: 0,
+      },
+    ]);
+
+    const dec3RefundOnly = await reporting.getRevenueReport({
+      from: "2026-12-03",
+      to: "2026-12-03",
+    });
+    expect(dec3RefundOnly.totals).toEqual({
+      paidOrderCount: 0,
+      paidItemCount: 0,
+      giftedItemCount: 0,
+      refundedItemCount: 1,
+      refundRecordCount: 1,
+    });
+    expect(dec3RefundOnly.byCurrency).toEqual([
+      {
+        currency: "VND",
+        grossAmount: 0,
+        refundedAmount: 250000,
+        netAmount: -250000,
+        paidOrderCount: 0,
+        paidItemCount: 0,
+        giftedItemCount: 0,
+        refundedItemCount: 1,
+      },
+    ]);
+
     const day2Only = await reporting.getRevenueReport({
       from: "2026-12-05",
       to: "2026-12-05",
@@ -425,6 +480,32 @@ describe("Multi-Currency, Multi-Channel Revenue Reporting (real PostgreSQL)", ()
         refundedItemCount: 0,
       },
     ]);
+
+    const fromDec5Onward = await reporting.getRevenueReport({
+      from: "2026-12-05",
+    });
+    expect(fromDec5Onward.byCurrency).toHaveLength(1);
+    expect(fromDec5Onward.byCurrency[0]).toMatchObject({
+      currency: "USD",
+      grossAmount: 4900,
+      refundedAmount: 2000,
+      netAmount: 2900,
+      paidOrderCount: 2,
+      refundedItemCount: 1,
+    });
+
+    const upToDec3 = await reporting.getRevenueReport({
+      to: "2026-12-03",
+    });
+    expect(upToDec3.byCurrency).toHaveLength(1);
+    expect(upToDec3.byCurrency[0]).toMatchObject({
+      currency: "VND",
+      grossAmount: 500000,
+      refundedAmount: 250000,
+      netAmount: 250000,
+      paidOrderCount: 1,
+      refundedItemCount: 1,
+    });
 
     // ------------------------------------------------------------------
     // Assertion 4: Immutability across catalog price edits & soft-deletes (archives)

@@ -98,12 +98,18 @@ export function SellerRevenueDashboard({
     await fetchReport({ from: fromDate, to: toDate, salesChannel });
   };
 
+  const resetFilters = async () => {
+    setFromDate("");
+    setToDate("");
+    setSalesChannel("ALL");
+    await fetchReport({ from: "", to: "", salesChannel: "ALL" });
+  };
+
   const applyPreset = async (days: number | null) => {
     if (days === null) {
       setFromDate("");
       setToDate("");
-      setSalesChannel("ALL");
-      await fetchReport({ from: "", to: "", salesChannel: "ALL" });
+      await fetchReport({ from: "", to: "", salesChannel });
       return;
     }
     const end = new Date();
@@ -115,7 +121,7 @@ export function SellerRevenueDashboard({
     await fetchReport({ from: nextFrom, to: nextTo, salesChannel });
   };
 
-  const channelLabel = (channel: "ALL" | "WEBSITE" | "DISCORD" | "OTHER") =>
+  const channelLabel = (channel: RevenueSalesChannelFilter) =>
     t(`channels.${channel}`);
 
   return (
@@ -190,7 +196,7 @@ export function SellerRevenueDashboard({
                 type="button"
                 variant="outline"
                 disabled={loading}
-                onClick={() => void applyPreset(null)}
+                onClick={() => void resetFilters()}
                 data-testid="revenue-reset-filters-btn"
                 title={t("resetFilters")}
               >

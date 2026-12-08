@@ -16,12 +16,7 @@ export async function GET(request: Request) {
     const report = await createRevenueReportingService().getRevenueReport({
       from,
       to,
-      salesChannel: salesChannel as
-        | "ALL"
-        | "WEBSITE"
-        | "DISCORD"
-        | "OTHER"
-        | undefined,
+      salesChannel,
     });
 
     return NextResponse.json({ report: serializeRevenueReport(report) });

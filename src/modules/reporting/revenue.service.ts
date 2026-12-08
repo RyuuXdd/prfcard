@@ -36,15 +36,7 @@ export class RevenueReportingService {
     const channelFilter: SalesChannel | undefined =
       parsed.salesChannel === "ALL" ? undefined : parsed.salesChannel;
 
-    const paidAtRange =
-      parsed.from || parsed.to
-        ? {
-            ...(parsed.from ? { gte: parsed.from } : {}),
-            ...(parsed.to ? { lte: parsed.to } : {}),
-          }
-        : undefined;
-
-    const refundDateRange =
+    const dateRange =
       parsed.from || parsed.to
         ? {
             ...(parsed.from ? { gte: parsed.from } : {}),
@@ -55,7 +47,7 @@ export class RevenueReportingService {
     const [paidOrders, paidOrderRefunds] = await Promise.all([
       this.prisma.order.findMany({
         where: {
-          paidAt: paidAtRange ? { not: null, ...paidAtRange } : { not: null },
+          paidAt: dateRange ? { not: null, ...dateRange } : { not: null },
           ...(channelFilter ? { salesChannel: channelFilter } : {}),
         },
         select: {
@@ -73,13 +65,18 @@ export class RevenueReportingService {
             paidAt: { not: null },
             ...(channelFilter ? { salesChannel: channelFilter } : {}),
           },
-          ...(refundDateRange ? { createdAt: refundDateRange } : {}),
+          ...(dateRange ? { createdAt: dateRange } : {}),
         },
         select: {
+          orderItemId: true,
           currency: true,
           amount: true,
           order: {
-            select: { salesChannel: true },
+            select: {
+              salesChannel: true,
+              items: { select: { status: true } },
+              refundRecords: { select: { orderItemId: true } },
+            },
           },
         },
       }),
@@ -87,11 +84,23 @@ export class RevenueReportingService {
 
     const aggregated = aggregateRevenueReport(
       paidOrders,
-      paidOrderRefunds.map((row) => ({
-        salesChannel: row.order.salesChannel,
-        currency: row.currency,
-        amount: row.amount,
-      })),
+      paidOrderRefunds.map((row) => {
+        const refundedItemCount =
+          row.orderItemId !== null
+            ? 1
+            : Math.max(
+                0,
+                row.order.items.filter((i) => i.status === "REFUNDED").length -
+                  row.order.refundRecords.filter((r) => r.orderItemId !== null)
+                    .length,
+              );
+        return {
+          salesChannel: row.order.salesChannel,
+          currency: row.currency,
+          amount: row.amount,
+          refundedItemCount,
+        };
+      }),
     );
 
     return {
