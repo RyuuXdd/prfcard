@@ -10,6 +10,7 @@ import {
   Package,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { getBuyerOrdersCallbackUrl } from "@/components/buyer-auth-form";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -45,8 +46,7 @@ export function BuyerOrdersClient({ buyer, orders }: BuyerOrdersClientProps) {
   const [resending, setResending] = React.useState(false);
   const [resendNotice, setResendNotice] = React.useState<string | null>(null);
 
-  const callbackURL =
-    locale === "en" ? "/account/orders" : `/${locale}/account/orders`;
+  const callbackURL = getBuyerOrdersCallbackUrl(locale);
 
   const handleSignOut = async () => {
     setSigningOut(true);

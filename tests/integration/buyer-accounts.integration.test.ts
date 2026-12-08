@@ -275,5 +275,30 @@ describe("Buyer Accounts & Verified-Email Guest-to-User Conversion (real Postgre
     await expect(
       buyerAuth.requireBuyer(new Headers({ cookie: cookieHeader })),
     ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+
+    // 7. Sign back in via POST /api/auth/sign-in/email -> new DB session & all 3 orders accessible
+    const signInRes = await auth.handler(
+      new Request(`${TEST_BASE_URL}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "herobuyer@example.com",
+          password: "BuyerPassword123!",
+        }),
+      }),
+    );
+    expect(signInRes.status).toBe(200);
+    const nextCookieHeader = extractCookieHeader(signInRes);
+    expect(nextCookieHeader).not.toBe("");
+    expect(await db.prisma.session.count()).toBe(1);
+
+    const reauthenticated = await buyerAuth.requireBuyer(
+      new Headers({ cookie: nextCookieHeader }),
+    );
+    expect(reauthenticated.buyer.id).toBe(verifiedBuyer.buyer.id);
+    expect(reauthenticated.buyer.emailVerified).toBe(true);
+    expect(
+      await orders.listOrdersForBuyer(reauthenticated.buyer.id),
+    ).toHaveLength(3);
   });
 });

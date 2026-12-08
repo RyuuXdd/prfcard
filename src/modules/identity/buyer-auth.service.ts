@@ -2,7 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { Clock } from "@/shared/clock/clock";
 import type {
   AuthenticatedUser,
-  SellerSessionGateway,
+  SessionGateway,
 } from "./seller-auth.service";
 
 export interface VerifiedBuyerSession {
@@ -78,7 +78,7 @@ export async function convertGuestOrdersForVerifiedBuyer(
 
 export class BuyerAuthService {
   constructor(
-    private readonly gateway: SellerSessionGateway,
+    private readonly gateway: SessionGateway,
     private readonly clock: Clock,
   ) {}
 

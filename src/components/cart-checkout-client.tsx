@@ -39,9 +39,7 @@ interface ExpandedCopySlot {
 
 export interface CartCheckoutClientProps {
   authenticatedBuyer?: {
-    name: string;
     email: string;
-    emailVerified: boolean;
   } | null;
 }
 
@@ -280,7 +278,17 @@ export function CartCheckoutClient({
                 >
                   {t("signedInBanner", { email: authenticatedBuyer.email })}
                 </div>
-              ) : null}
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/40 px-4 py-2.5 text-xs text-muted-foreground">
+                  <span>{t("guestAccountHint")}</span>
+                  <Link
+                    href="/account/login"
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    {t("guestAccountSignIn")}
+                  </Link>
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="checkout-email">{t("emailLabel")}</Label>

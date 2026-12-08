@@ -1,10 +1,4 @@
-import { headers } from "next/headers";
-import { ArrowLeft } from "lucide-react";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BuyerAuthForm } from "@/components/buyer-auth-form";
-import { StorefrontHeader } from "@/components/storefront-header";
-import { Link, redirect } from "@/i18n/navigation";
-import { createBuyerAuthService } from "@/modules/identity/auth";
+import { BuyerAuthPageShell } from "@/components/buyer-auth-page-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -14,39 +8,5 @@ export default async function BuyerLoginPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  setRequestLocale(locale);
-
-  const requestHeaders = await headers();
-  const verified =
-    await createBuyerAuthService().getAuthenticatedBuyer(requestHeaders);
-
-  if (verified) {
-    redirect({ href: "/account/orders", locale });
-    return null;
-  }
-
-  const tCatalog = await getTranslations("catalog");
-
-  return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.2),_transparent_55%)]">
-      <StorefrontHeader />
-
-      <main
-        id="main-content"
-        className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-10 sm:px-6"
-      >
-        <div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>{tCatalog("backToCatalog")}</span>
-          </Link>
-        </div>
-
-        <BuyerAuthForm mode="login" />
-      </main>
-    </div>
-  );
+  return <BuyerAuthPageShell locale={locale} mode="login" />;
 }

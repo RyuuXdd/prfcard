@@ -48,13 +48,7 @@ export default async function CartPage({
 
         <CartCheckoutClient
           authenticatedBuyer={
-            verifiedBuyer
-              ? {
-                  name: verifiedBuyer.buyer.name,
-                  email: verifiedBuyer.buyer.email,
-                  emailVerified: verifiedBuyer.buyer.emailVerified,
-                }
-              : null
+            verifiedBuyer ? { email: verifiedBuyer.buyer.email } : null
           }
         />
       </main>

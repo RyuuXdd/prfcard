@@ -16,9 +16,11 @@ export interface ActiveSession {
   user: AuthenticatedUser;
 }
 
-export interface SellerSessionGateway {
+export interface SessionGateway {
   getSession(headers: Headers): Promise<ActiveSession | null>;
 }
+
+export type SellerSessionGateway = SessionGateway;
 
 export interface VerifiedSellerSession {
   sessionId: string;

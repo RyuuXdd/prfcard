@@ -149,7 +149,16 @@ test.describe("Buyer Accounts & Verified-Email Guest-to-User Conversion E2E", ()
       await page.getByTestId("vietqr-memo").textContent()
     )!.trim();
 
-    // Both converted Order #1 and newly placed Order #2 appear in "My Orders"
+    // Both converted Order #1 and newly placed Order #2 appear in "My Orders" and /api/buyer/orders
+    const buyerOrdersRes = await page.request.get("/api/buyer/orders");
+    expect(buyerOrdersRes.status()).toBe(200);
+    const buyerOrdersJson = (await buyerOrdersRes.json()) as {
+      orders: Array<{ orderCode: string }>;
+    };
+    expect(buyerOrdersJson.orders.map((o) => o.orderCode).sort()).toEqual(
+      [guestOrderCode, signedInOrderCode].sort(),
+    );
+
     await page.goto("/account/orders");
     await expect(
       page.getByTestId(`buyer-order-card-${guestOrderCode}`),
@@ -158,8 +167,22 @@ test.describe("Buyer Accounts & Verified-Email Guest-to-User Conversion E2E", ()
       page.getByTestId(`buyer-order-card-${signedInOrderCode}`),
     ).toBeVisible();
 
-    // 6. Sign Out revokes session and redirects to /account/login
+    // 6. Sign Out revokes session, blocks /account/orders, and Buyer can sign back in on /account/login
     await page.getByTestId("buyer-signout-btn").click();
     await expect(page).toHaveURL(/\/account\/login$/);
+
+    await page.goto("/account/orders");
+    await expect(page).toHaveURL(/\/account\/login$/);
+
+    await page.getByTestId("buyer-email-input").fill(buyerEmail);
+    await page.getByTestId("buyer-password-input").fill(buyerPassword);
+    await page.getByTestId("buyer-auth-submit-btn").click();
+    await expect(page).toHaveURL(/\/account\/orders$/, { timeout: 15_000 });
+    await expect(
+      page.getByTestId(`buyer-order-card-${guestOrderCode}`),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId(`buyer-order-card-${signedInOrderCode}`),
+    ).toBeVisible();
   });
 });

@@ -14,7 +14,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link, useRouter } from "@/i18n/navigation";
+import { routing } from "@/i18n/routing";
 import { authClient } from "@/modules/identity/auth-client";
+
+export function getBuyerOrdersCallbackUrl(locale: string): string {
+  return locale === routing.defaultLocale
+    ? "/account/orders"
+    : `/${locale}/account/orders`;
+}
 
 export interface BuyerAuthFormProps {
   mode: "login" | "register";
@@ -31,8 +38,7 @@ export function BuyerAuthForm({ mode }: BuyerAuthFormProps) {
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const callbackURL =
-    locale === "en" ? "/account/orders" : `/${locale}/account/orders`;
+  const callbackURL = getBuyerOrdersCallbackUrl(locale);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -62,6 +68,15 @@ export function BuyerAuthForm({ mode }: BuyerAuthFormProps) {
       });
       if (result.error) {
         setError(result.error.message ?? t("loginFailed"));
+        return;
+      }
+
+      const sessionRes = await fetch("/api/buyer/session", {
+        credentials: "include",
+      });
+      if (!sessionRes.ok) {
+        await authClient.signOut();
+        setError(t("buyerRoleRequired"));
         return;
       }
 
