@@ -19,6 +19,18 @@ export const currencyCodeSchema = z
     message: "Currency must be a 3-letter ISO code (e.g. USD, VND, EUR)",
   });
 
+function requiredSanitizedTextSchema(label: string, maxLength: number) {
+  return z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .max(maxLength, `${label} must be ${maxLength} characters or fewer`)
+    .transform((val) => sanitizePlainText(val))
+    .refine((val) => val.length > 0, {
+      message: `${label} is required`,
+    });
+}
+
 const optionalBuyerEmailSchema = z
   .string()
   .trim()
@@ -29,24 +41,8 @@ const optionalBuyerEmailSchema = z
 
 export const createManualOrderSchema = z.object({
   salesChannel: manualSalesChannelSchema,
-  buyerName: z
-    .string()
-    .trim()
-    .min(1, "Buyer Name is required")
-    .max(80, "Buyer Name must be 80 characters or fewer")
-    .transform((val) => sanitizePlainText(val))
-    .refine((val) => val.length > 0, {
-      message: "Buyer Name is required",
-    }),
-  buyerDiscordId: z
-    .string()
-    .trim()
-    .min(1, "Discord ID is required")
-    .max(80, "Discord ID must be 80 characters or fewer")
-    .transform((val) => sanitizePlainText(val))
-    .refine((val) => val.length > 0, {
-      message: "Discord ID is required",
-    }),
+  buyerName: requiredSanitizedTextSchema("Buyer Name", 80),
+  buyerDiscordId: requiredSanitizedTextSchema("Discord ID", 80),
   buyerEmail: optionalBuyerEmailSchema,
   profileCardId: entityIdSchema,
   gameServer: gameServerSchema,
@@ -59,15 +55,7 @@ export const createManualOrderSchema = z.object({
     .int("Negotiated unit price must be a positive integer")
     .positive("Negotiated unit price must be greater than 0"),
   currency: currencyCodeSchema,
-  paymentMethod: z
-    .string()
-    .trim()
-    .min(1, "Payment method is required")
-    .max(60, "Payment method must be 60 characters or fewer")
-    .transform((val) => sanitizePlainText(val))
-    .refine((val) => val.length > 0, {
-      message: "Payment method is required",
-    }),
+  paymentMethod: requiredSanitizedTextSchema("Payment method", 60),
   notes: orderNotesSchema,
 });
 
@@ -78,7 +66,10 @@ export const extendReservationSchema = z.object({
     .number()
     .int("Extension duration must be a whole number of minutes")
     .min(5, "Extend reservation by at least 5 minutes")
-    .max(1440, "Maximum single reservation extension is 24 hours (1440 minutes)")
+    .max(
+      1440,
+      "Maximum single reservation extension is 24 hours (1440 minutes)",
+    )
     .default(30),
 });
 

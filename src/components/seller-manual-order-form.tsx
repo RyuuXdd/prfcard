@@ -14,7 +14,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { readApiErrorMessage } from "@/lib/http-client";
-import { usdPriceStringSchema } from "@/modules/catalog/catalog.schemas";
+import {
+  isZeroDecimalCurrency,
+  usdPriceStringSchema,
+} from "@/modules/catalog/catalog.schemas";
 import type { ProfileCardRecord } from "@/modules/catalog/catalog.service";
 import { GAME_SERVERS, type GameServer } from "@/shared/domain/game-server";
 
@@ -97,20 +100,20 @@ export function SellerManualOrderForm({
 
     const normalizedCurrency = currency.trim().toUpperCase();
     let unitPriceInt: number;
-    if (normalizedCurrency === "USD") {
-      const parsedUsd = usdPriceStringSchema.safeParse(unitPriceInput);
-      if (!parsedUsd.success) {
-        setError(t("invalidUsdPrice"));
-        return;
-      }
-      unitPriceInt = parsedUsd.data;
-    } else {
+    if (isZeroDecimalCurrency(normalizedCurrency)) {
       const num = Number(unitPriceInput.trim());
       if (!Number.isInteger(num) || num <= 0) {
         setError(t("invalidIntegerPrice"));
         return;
       }
       unitPriceInt = num;
+    } else {
+      const parsedMinor = usdPriceStringSchema.safeParse(unitPriceInput);
+      if (!parsedMinor.success) {
+        setError(t("invalidUsdPrice"));
+        return;
+      }
+      unitPriceInt = parsedMinor.data;
     }
 
     setSubmitting(true);
@@ -233,7 +236,7 @@ export function SellerManualOrderForm({
                   type="email"
                   value={buyerEmail}
                   onChange={(e) => setBuyerEmail(e.target.value)}
-                  placeholder="optional@example.com"
+                  placeholder={t("buyerEmailPlaceholder")}
                   data-testid="manual-buyer-email-input"
                 />
               </div>
@@ -317,16 +320,18 @@ export function SellerManualOrderForm({
 
               <div className="space-y-1.5">
                 <Label htmlFor="manual-unit-price">
-                  {currency === "USD"
-                    ? t("unitPriceUsdLabel")
-                    : t("unitPriceLabel")}
+                  {isZeroDecimalCurrency(currency)
+                    ? t("unitPriceLabel")
+                    : t("unitPriceUsdLabel")}
                 </Label>
                 <Input
                   id="manual-unit-price"
                   required
                   value={unitPriceInput}
                   onChange={(e) => setUnitPriceInput(e.target.value)}
-                  placeholder={currency === "USD" ? "15.00" : "250000"}
+                  placeholder={
+                    isZeroDecimalCurrency(currency) ? "250000" : "15.00"
+                  }
                   data-testid="manual-unit-price-input"
                 />
               </div>
@@ -340,7 +345,7 @@ export function SellerManualOrderForm({
                   required
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  placeholder="PayPal, Wise, Bank Transfer..."
+                  placeholder={t("paymentMethodPlaceholder")}
                   data-testid="manual-payment-method-input"
                 />
               </div>

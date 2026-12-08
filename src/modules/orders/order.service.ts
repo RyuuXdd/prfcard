@@ -814,6 +814,7 @@ export class OrderService {
       await recordOrderEvent(tx, {
         orderId: existing.id,
         eventType: "ORDER_CANCELLED",
+        message: "Buyer",
         createdAt: now,
       });
 

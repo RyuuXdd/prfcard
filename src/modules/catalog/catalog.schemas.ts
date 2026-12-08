@@ -131,12 +131,24 @@ export function formatVnd(amount: number): string {
   }).format(amount)} VND`;
 }
 
+const ZERO_DECIMAL_CURRENCIES = new Set(["VND", "JPY", "KRW"]);
+
+export function isZeroDecimalCurrency(currency: string): boolean {
+  return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase());
+}
+
 export function formatCurrencyAmount(amount: number, currency: string): string {
-  if (currency === "VND") {
+  const code = currency.trim().toUpperCase();
+  if (code === "VND") {
     return formatVnd(amount);
   }
-  if (currency === "USD") {
+  if (code === "USD") {
     return formatUsdCents(amount);
   }
-  return `${amount} ${currency}`;
+  if (isZeroDecimalCurrency(code)) {
+    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(amount)} ${code}`;
+  }
+  const major = amount / 100;
+  const formatted = amount % 100 === 0 ? major.toFixed(0) : major.toFixed(2);
+  return `${formatted} ${code}`;
 }

@@ -103,103 +103,80 @@ export function SellerCatalogManager({
   const [savingCard, setSavingCard] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  const refreshCatalog = async () => {
-    const [cardsRes, tagsRes] = await Promise.all([
-      fetch("/api/seller/cards", { credentials: "include" }),
-      fetch("/api/seller/tags", { credentials: "include" }),
-    ]);
-    if (cardsRes.ok) {
-      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
+  const fetchCards = async () => {
+    const res = await fetch("/api/seller/cards", { credentials: "include" });
+    if (res.ok) {
+      const data = (await res.json()) as { cards: ProfileCardRecord[] };
       setCards(data.cards);
     }
-    if (tagsRes.ok) {
-      const data = (await tagsRes.json()) as { tags: TagRecord[] };
+  };
+  const fetchTags = async () => {
+    const res = await fetch("/api/seller/tags", { credentials: "include" });
+    if (res.ok) {
+      const data = (await res.json()) as { tags: TagRecord[] };
       setTags(data.tags);
     }
   };
-
-  const refreshInventory = async () => {
-    const [cardsRes, holdersRes, instancesRes] = await Promise.all([
-      fetch("/api/seller/cards", { credentials: "include" }),
-      fetch("/api/seller/holder-accounts", { credentials: "include" }),
-      fetch("/api/seller/card-instances", { credentials: "include" }),
-    ]);
-    if (cardsRes.ok) {
-      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
-      setCards(data.cards);
-    }
-    if (holdersRes.ok) {
-      const data = (await holdersRes.json()) as {
+  const fetchHolders = async () => {
+    const res = await fetch("/api/seller/holder-accounts", {
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
         holderAccounts: HolderAccountRecord[];
       };
       setHolderAccounts(data.holderAccounts);
     }
-    if (instancesRes.ok) {
-      const data = (await instancesRes.json()) as {
+  };
+  const fetchInstances = async () => {
+    const res = await fetch("/api/seller/card-instances", {
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
         cardInstances: CardInstanceRecord[];
       };
       setCardInstances(data.cardInstances);
     }
   };
-
-  const refreshOrders = async () => {
-    const [cardsRes, instancesRes, ordersRes] = await Promise.all([
-      fetch("/api/seller/cards", { credentials: "include" }),
-      fetch("/api/seller/card-instances", { credentials: "include" }),
-      fetch("/api/seller/orders", { credentials: "include" }),
-    ]);
-    if (cardsRes.ok) {
-      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
-      setCards(data.cards);
-    }
-    if (instancesRes.ok) {
-      const data = (await instancesRes.json()) as {
-        cardInstances: CardInstanceRecord[];
-      };
-      setCardInstances(data.cardInstances);
-    }
-    if (ordersRes.ok) {
-      const data = (await ordersRes.json()) as {
-        orders: SerializedSellerOrder[];
-      };
+  const fetchOrders = async () => {
+    const res = await fetch("/api/seller/orders", { credentials: "include" });
+    if (res.ok) {
+      const data = (await res.json()) as { orders: SerializedSellerOrder[] };
       setSellerOrders(data.orders);
     }
   };
-
-  const refreshPaymentReviews = async () => {
-    const [cardsRes, instancesRes, reviewsRes, ordersRes] = await Promise.all([
-      fetch("/api/seller/cards", { credentials: "include" }),
-      fetch("/api/seller/card-instances", { credentials: "include" }),
-      fetch("/api/seller/payment-reviews?includeResolved=true", {
-        credentials: "include",
-      }),
-      fetch("/api/seller/orders", { credentials: "include" }),
-    ]);
-    if (cardsRes.ok) {
-      const data = (await cardsRes.json()) as { cards: ProfileCardRecord[] };
-      setCards(data.cards);
-    }
-    if (instancesRes.ok) {
-      const data = (await instancesRes.json()) as {
-        cardInstances: CardInstanceRecord[];
-      };
-      setCardInstances(data.cardInstances);
-    }
-    if (reviewsRes.ok) {
-      const data = (await reviewsRes.json()) as {
+  const fetchPaymentReviews = async () => {
+    const res = await fetch(
+      "/api/seller/payment-reviews?includeResolved=true",
+      { credentials: "include" },
+    );
+    if (res.ok) {
+      const data = (await res.json()) as {
         orders: SerializedPaymentReviewOrder[];
       };
       setPaymentReviewOrders(data.orders);
     }
-    if (ordersRes.ok) {
-      const data = (await ordersRes.json()) as {
-        orders: SerializedSellerOrder[];
-      };
-      setSellerOrders(data.orders);
-    }
   };
 
-  const refreshData = refreshCatalog;
+  const refreshCatalog = async () => {
+    await Promise.all([fetchCards(), fetchTags(), fetchInstances()]);
+  };
+
+  const refreshInventory = async () => {
+    await Promise.all([fetchCards(), fetchHolders(), fetchInstances()]);
+  };
+
+  const refreshOrders = async () => {
+    await Promise.all([
+      fetchCards(),
+      fetchInstances(),
+      fetchOrders(),
+      fetchPaymentReviews(),
+    ]);
+  };
+
+  const refreshPaymentReviews = refreshOrders;
 
   const resetCardForm = () => {
     setEditingCardId(null);
@@ -281,7 +258,7 @@ export function SellerCatalogManager({
       }
 
       resetCardForm();
-      await refreshData();
+      await refreshCatalog();
     } finally {
       setSavingCard(false);
     }
@@ -300,7 +277,7 @@ export function SellerCatalogManager({
     if (editingCardId === cardId) {
       resetCardForm();
     }
-    await refreshData();
+    await refreshCatalog();
   };
 
   const handleCreateTag = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -319,7 +296,7 @@ export function SellerCatalogManager({
     }
 
     setNewTagName("");
-    await refreshData();
+    await refreshCatalog();
   };
 
   const handleUpdateTag = async (tagId: string) => {
@@ -338,7 +315,7 @@ export function SellerCatalogManager({
 
     setEditingTagId(null);
     setEditingTagName("");
-    await refreshData();
+    await refreshCatalog();
   };
 
   const handleDeleteTag = async (tagId: string) => {
@@ -354,7 +331,7 @@ export function SellerCatalogManager({
     }
 
     setSelectedTagIds((prev) => prev.filter((id) => id !== tagId));
-    await refreshData();
+    await refreshCatalog();
   };
 
   const pendingReviewCount = paymentReviewOrders.filter(

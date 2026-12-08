@@ -41,9 +41,20 @@ export class ManualOrderService {
     private readonly orderService: OrderService,
   ) {}
 
+  private async reloadSellerOrderOrThrow(
+    orderId: string,
+  ): Promise<SellerOrderRecord> {
+    const record = await this.orderService.getSellerOrderById(orderId);
+    if (!record) {
+      throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
+    }
+    return record;
+  }
+
   private async lockPendingManualOrder(
     tx: Prisma.TransactionClient,
     orderId: string,
+    now: Date,
     notPendingErrorCode: "ORDER_NOT_PENDING_PAYMENT" | "ORDER_NOT_CANCELLABLE",
   ) {
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
@@ -68,6 +79,39 @@ export class ManualOrderService {
       throw new OrderError(
         "MANUAL_ORDER_REQUIRED",
         `Order ${order.orderCode} is a WEBSITE Order, not a Manual Order.`,
+      );
+    }
+
+    // Explicitly re-check TTL after acquiring FOR UPDATE so a row skipped by
+    // concurrent SKIP LOCKED expiry can never be extended or marked Paid past expiresAt.
+    if (
+      order.status === "PENDING_PAYMENT" &&
+      order.expiresAt.getTime() <= now.getTime()
+    ) {
+      await tx.stockReservation.updateMany({
+        where: { orderId: order.id, status: "ACTIVE" },
+        data: {
+          status: "EXPIRED",
+          releasedAt: now,
+          updatedAt: now,
+        },
+      });
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: "EXPIRED",
+          expiredAt: now,
+          updatedAt: now,
+        },
+      });
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        eventType: "ORDER_EXPIRED",
+        createdAt: now,
+      });
+      throw new OrderError(
+        notPendingErrorCode,
+        `Manual Order ${order.orderCode} has expired and can no longer be modified.`,
       );
     }
 
@@ -235,11 +279,7 @@ export class ManualOrderService {
       return order.id;
     });
 
-    const record = await this.orderService.getSellerOrderById(createdId);
-    if (!record) {
-      throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
-    }
-    return record;
+    return this.reloadSellerOrderOrThrow(createdId);
   }
 
   async extendManualOrderReservation(
@@ -255,6 +295,7 @@ export class ManualOrderService {
       const order = await this.lockPendingManualOrder(
         tx,
         validId,
+        now,
         "ORDER_NOT_PENDING_PAYMENT",
       );
 
@@ -286,11 +327,7 @@ export class ManualOrderService {
       });
     });
 
-    const record = await this.orderService.getSellerOrderById(validId);
-    if (!record) {
-      throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
-    }
-    return record;
+    return this.reloadSellerOrderOrThrow(validId);
   }
 
   async cancelManualOrder(orderId: string): Promise<SellerOrderRecord> {
@@ -302,6 +339,7 @@ export class ManualOrderService {
       const order = await this.lockPendingManualOrder(
         tx,
         validId,
+        now,
         "ORDER_NOT_CANCELLABLE",
       );
 
@@ -334,15 +372,12 @@ export class ManualOrderService {
       await recordOrderEvent(tx, {
         orderId: order.id,
         eventType: "ORDER_CANCELLED",
+        message: "Seller",
         createdAt: now,
       });
     });
 
-    const record = await this.orderService.getSellerOrderById(validId);
-    if (!record) {
-      throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
-    }
-    return record;
+    return this.reloadSellerOrderOrThrow(validId);
   }
 
   async confirmManualOrderPaid(orderId: string): Promise<SellerOrderRecord> {
@@ -354,6 +389,7 @@ export class ManualOrderService {
       const order = await this.lockPendingManualOrder(
         tx,
         validId,
+        now,
         "ORDER_NOT_PENDING_PAYMENT",
       );
 
@@ -435,10 +471,6 @@ export class ManualOrderService {
       });
     });
 
-    const record = await this.orderService.getSellerOrderById(validId);
-    if (!record) {
-      throw new OrderError("ORDER_NOT_FOUND", "Order not found.");
-    }
-    return record;
+    return this.reloadSellerOrderOrThrow(validId);
   }
 }

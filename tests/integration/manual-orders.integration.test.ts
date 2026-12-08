@@ -263,5 +263,40 @@ describe("Seller Manual Orders (DISCORD / OTHER), Reservation Extension & Explic
       name: "OrderError",
       code: "ORDER_NOT_PENDING_PAYMENT",
     });
+
+    // 3. Concurrent contention for the final copy (Manual Order vs Website Guest Checkout) -> exactly 1 succeeds
+    const outcomes = await Promise.allSettled([
+      manualOrders.createManualOrder({
+        salesChannel: "DISCORD",
+        buyerName: "Racer Manual",
+        buyerDiscordId: "racer#1",
+        profileCardId: card.id,
+        gameServer: "Foundry",
+        buyerIgns: ["RacerManualIGN"],
+        unitPrice: 1500,
+        currency: "EUR",
+        paymentMethod: "Wise",
+        notes: "",
+      }),
+      orders.createWebsiteGuestOrder({
+        email: "racer.web@example.com",
+        items: [
+          {
+            profileCardId: card.id,
+            gameServer: "Foundry",
+            buyerIgn: "RacerWebIGN",
+          },
+        ],
+      }),
+    ]);
+
+    const fulfilled = outcomes.filter((r) => r.status === "fulfilled");
+    const rejected = outcomes.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({
+      name: "OrderError",
+      code: "OUT_OF_STOCK",
+    });
   });
 });

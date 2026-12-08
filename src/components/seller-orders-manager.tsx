@@ -287,6 +287,9 @@ export function SellerOrdersManager({
               order.status === "PAYMENT_REVIEW" ||
               (canFulfillOrder && !hasGiftedItem && hasRefundableItem);
 
+            const isPendingManualOrder =
+              order.salesChannel !== "WEBSITE" &&
+              order.status === "PENDING_PAYMENT";
             const isRefundingThisOrder =
               refundTarget?.orderId === order.id && !refundTarget.orderItemId;
 
@@ -320,13 +323,13 @@ export function SellerOrdersManager({
                           ·{" "}
                         </span>
                       ) : null}
-                      {order.buyerEmail ?? order.paymentMethod} ·{" "}
+                      {order.buyerEmail ? `${order.buyerEmail} · ` : null}
+                      <span>{order.paymentMethod}</span> ·{" "}
                       <span className="tabular-nums">
                         {new Date(order.createdAt).toLocaleString()}
                       </span>
                     </p>
-                    {order.salesChannel !== "WEBSITE" &&
-                    order.status === "PENDING_PAYMENT" ? (
+                    {isPendingManualOrder ? (
                       <p
                         className="text-xs text-secondary tabular-nums"
                         data-testid={`manual-expires-at-${order.orderCode}`}
@@ -346,8 +349,7 @@ export function SellerOrdersManager({
                     <span className="text-sm font-bold text-foreground tabular-nums">
                       {formatCurrencyAmount(order.totalAmount, order.currency)}
                     </span>
-                    {order.salesChannel !== "WEBSITE" &&
-                    order.status === "PENDING_PAYMENT" ? (
+                    {isPendingManualOrder ? (
                       <>
                         <Button
                           type="button"
