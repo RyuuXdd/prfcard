@@ -34,6 +34,7 @@ import {
   SellerPaymentReviewManager,
   type SerializedPaymentReviewOrder,
 } from "@/components/seller-payment-review-manager";
+import { SellerRevenueDashboard } from "@/components/seller-revenue-dashboard";
 import { Link } from "@/i18n/navigation";
 import { readApiErrorMessage } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ import type {
   CardInstanceRecord,
   HolderAccountRecord,
 } from "@/modules/inventory/inventory.service";
+import type { SerializedRevenueReport } from "@/modules/reporting/revenue.serializer";
 import { getAvailableServers } from "@/shared/domain/game-server";
 
 export interface SellerCatalogManagerProps {
@@ -54,6 +56,7 @@ export interface SellerCatalogManagerProps {
   initialCardInstances: CardInstanceRecord[];
   initialPaymentReviewOrders: SerializedPaymentReviewOrder[];
   initialSellerOrders: SerializedSellerOrder[];
+  initialRevenueReport: SerializedRevenueReport;
 }
 
 const readResponseError = readApiErrorMessage;
@@ -65,12 +68,13 @@ export function SellerCatalogManager({
   initialCardInstances,
   initialPaymentReviewOrders,
   initialSellerOrders,
+  initialRevenueReport,
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
 
   const [activeTab, setActiveTab] = React.useState<
-    "cards" | "inventory" | "orders" | "paymentReview" | "tags"
+    "cards" | "inventory" | "orders" | "paymentReview" | "revenue" | "tags"
   >("cards");
   const [cards, setCards] = React.useState<ProfileCardRecord[]>(initialCards);
   const [tags, setTags] = React.useState<TagRecord[]>(initialTags);
@@ -84,6 +88,8 @@ export function SellerCatalogManager({
   >(initialPaymentReviewOrders);
   const [sellerOrders, setSellerOrders] =
     React.useState<SerializedSellerOrder[]>(initialSellerOrders);
+  const [revenueReport, setRevenueReport] =
+    React.useState<SerializedRevenueReport>(initialRevenueReport);
   const [error, setError] = React.useState<string | null>(null);
 
   // Tag CRUD state
@@ -158,6 +164,13 @@ export function SellerCatalogManager({
       setPaymentReviewOrders(data.orders);
     }
   };
+  const fetchRevenue = async () => {
+    const res = await fetch("/api/seller/revenue", { credentials: "include" });
+    if (res.ok) {
+      const data = (await res.json()) as { report: SerializedRevenueReport };
+      setRevenueReport(data.report);
+    }
+  };
 
   const refreshCatalog = async () => {
     await Promise.all([fetchCards(), fetchTags(), fetchInstances()]);
@@ -173,6 +186,7 @@ export function SellerCatalogManager({
       fetchInstances(),
       fetchOrders(),
       fetchPaymentReviews(),
+      fetchRevenue(),
     ]);
   };
 
@@ -339,7 +353,7 @@ export function SellerCatalogManager({
   ).length;
 
   const tabLabels: Record<
-    "cards" | "inventory" | "orders" | "paymentReview" | "tags",
+    "cards" | "inventory" | "orders" | "paymentReview" | "revenue" | "tags",
     string
   > = {
     cards: t("tabs.cards"),
@@ -349,6 +363,7 @@ export function SellerCatalogManager({
       pendingReviewCount > 0
         ? `${t("tabs.paymentReview")} (${pendingReviewCount})`
         : t("tabs.paymentReview"),
+    revenue: t("tabs.revenue"),
     tags: t("tabs.tags"),
   };
 
@@ -360,7 +375,14 @@ export function SellerCatalogManager({
         className="inline-flex flex-wrap rounded-xl border border-border/70 bg-card/70 p-1"
       >
         {(
-          ["cards", "inventory", "orders", "paymentReview", "tags"] as const
+          [
+            "cards",
+            "inventory",
+            "orders",
+            "paymentReview",
+            "revenue",
+            "tags",
+          ] as const
         ).map((tab) => (
             <button
               key={tab}
@@ -416,6 +438,8 @@ export function SellerCatalogManager({
           orders={paymentReviewOrders}
           onResolved={refreshPaymentReviews}
         />
+      ) : activeTab === "revenue" ? (
+        <SellerRevenueDashboard initialReport={revenueReport} />
       ) : activeTab === "tags" ? (
         <Card>
           <CardHeader>

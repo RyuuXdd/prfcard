@@ -118,11 +118,13 @@ export function parseUsdToCents(raw: string): number {
 }
 
 export function formatUsdCents(cents: number): string {
-  const dollars = cents / 100;
-  if (cents % 100 === 0) {
-    return `$${dollars.toFixed(0)}`;
+  const sign = cents < 0 ? "-" : "";
+  const absCents = Math.abs(cents);
+  const dollars = absCents / 100;
+  if (absCents % 100 === 0) {
+    return `${sign}$${dollars.toFixed(0)}`;
   }
-  return `$${dollars.toFixed(2)}`;
+  return `${sign}$${dollars.toFixed(2)}`;
 }
 
 export function formatVnd(amount: number): string {

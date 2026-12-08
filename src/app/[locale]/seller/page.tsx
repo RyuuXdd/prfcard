@@ -19,6 +19,8 @@ import { createInventoryService } from "@/modules/inventory/inventory.factory";
 import { createOrderService } from "@/modules/orders/order.factory";
 import { serializeSellerOrder } from "@/modules/orders/order.serializer";
 import { createPaymentService } from "@/modules/payments/payment.factory";
+import { createRevenueReportingService } from "@/modules/reporting/revenue.factory";
+import { serializeRevenueReport } from "@/modules/reporting/revenue.serializer";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +45,7 @@ export default async function SellerBackofficePage({
   const inventory = createInventoryService();
   const payments = createPaymentService();
   const orders = createOrderService();
+  const reporting = createRevenueReportingService();
   const [
     cards,
     tags,
@@ -50,6 +53,7 @@ export default async function SellerBackofficePage({
     cardInstances,
     paymentReviewOrders,
     sellerOrders,
+    revenueReport,
   ] = await Promise.all([
     catalog.listSellerProfileCards({ includeArchived: true }),
     catalog.listTags(),
@@ -57,6 +61,7 @@ export default async function SellerBackofficePage({
     inventory.listCardInstances({ includeArchived: true }),
     payments.listPaymentReviewOrders({ includeResolved: true }),
     orders.listSellerOrders(),
+    reporting.getRevenueReport(),
   ]);
 
   const serializedReviews = paymentReviewOrders.map((order) => ({
@@ -75,6 +80,7 @@ export default async function SellerBackofficePage({
   }));
 
   const serializedSellerOrders = sellerOrders.map(serializeSellerOrder);
+  const serializedRevenueReport = serializeRevenueReport(revenueReport);
 
   const t = await getTranslations("seller");
 
@@ -128,6 +134,7 @@ export default async function SellerBackofficePage({
           initialCardInstances={cardInstances}
           initialPaymentReviewOrders={serializedReviews}
           initialSellerOrders={serializedSellerOrders}
+          initialRevenueReport={serializedRevenueReport}
         />
       </main>
     </div>

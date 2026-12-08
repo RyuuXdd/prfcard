@@ -200,7 +200,8 @@
       "tags": "Tags",
       "inventory": "Holders & Stock",
       "orders": "Orders",
-      "paymentReview": "Payment Review"
+      "paymentReview": "Payment Review",
+      "revenue": "Revenue"
     },
     "errors": {
       "saveCard": "Failed to save Profile Card.",
@@ -329,6 +330,45 @@
       "resolutions": {
         "APPROVED_PAID": "Approved → Paid",
         "ROUTED_TO_REFUND": "Routed to Refund"
+      }
+    },
+    "revenue": {
+      "title": "Revenue Reporting",
+      "subtitle": "Aggregated paid revenue across Website, Discord, and Other Sales Channels. Totals are strictly separated by Currency and reflect immutable Refund Records.",
+      "fromLabel": "From (UTC Date)",
+      "toLabel": "To (UTC Date)",
+      "channelLabel": "Sales Channel",
+      "applyFilters": "Apply Filters",
+      "resetFilters": "Reset Filters",
+      "loading": "Loading...",
+      "presetsLabel": "Quick range",
+      "presetAllTime": "All Time",
+      "presetLast7Days": "Last 7 Days",
+      "presetLast30Days": "Last 30 Days",
+      "paidOrdersLabel": "Paid Orders",
+      "paidItemsLabel": "Paid Items",
+      "giftedItemsLabel": "Gifted Items",
+      "refundedItemsLabel": "Refunded Items",
+      "refundRecordsLabel": "Refund Records",
+      "currencySeparationNotice": "Currencies are never mixed or auto-converted. Pending Payment, Expired, and Cancelled Orders are excluded.",
+      "empty": "No paid revenue matched the selected filters.",
+      "currencyCardTitle": "{currency} Totals",
+      "currencyCardCounts": "{orders} paid orders · {items} items",
+      "grossLabel": "Gross Revenue",
+      "refundedLabel": "Refunded",
+      "netLabel": "Net Revenue",
+      "breakdownTitle": "Sales Channel × Currency Breakdown",
+      "breakdownSubtitle": "Per-channel gross, refunded, and net totals strictly separated by Currency.",
+      "colChannel": "Sales Channel",
+      "colCurrency": "Currency",
+      "colOrders": "Paid Orders",
+      "colItems": "Items",
+      "fetchFailed": "Unable to load Revenue Report.",
+      "channels": {
+        "ALL": "All Channels",
+        "WEBSITE": "Website (VietQR)",
+        "DISCORD": "Discord (Manual)",
+        "OTHER": "Other (Manual)"
       }
     },
     "tags": {

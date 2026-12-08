@@ -200,7 +200,8 @@
       "tags": "Tags",
       "inventory": "Holder & Server Stock",
       "orders": "Đơn hàng",
-      "paymentReview": "Payment Review"
+      "paymentReview": "Payment Review",
+      "revenue": "Doanh thu"
     },
     "errors": {
       "saveCard": "Không thể lưu Profile Card.",
@@ -329,6 +330,45 @@
       "resolutions": {
         "APPROVED_PAID": "Đã duyệt → Đã thanh toán",
         "ROUTED_TO_REFUND": "Đã chuyển hoàn tiền"
+      }
+    },
+    "revenue": {
+      "title": "Báo cáo doanh thu",
+      "subtitle": "Tổng hợp doanh thu đã thanh toán trên các Sales Channel Website, Discord và Khác. Số liệu được tách biệt nghiêm ngặt theo từng Tiền tệ và khấu trừ theo Refund Record bất biến.",
+      "fromLabel": "Từ ngày (UTC)",
+      "toLabel": "Đến ngày (UTC)",
+      "channelLabel": "Sales Channel",
+      "applyFilters": "Áp dụng bộ lọc",
+      "resetFilters": "Đặt lại bộ lọc",
+      "loading": "Đang tải...",
+      "presetsLabel": "Khoảng nhanh",
+      "presetAllTime": "Toàn thời gian",
+      "presetLast7Days": "7 ngày gần nhất",
+      "presetLast30Days": "30 ngày gần nhất",
+      "paidOrdersLabel": "Đơn đã thanh toán",
+      "paidItemsLabel": "Bản đã bán",
+      "giftedItemsLabel": "Đã In-Game Gift",
+      "refundedItemsLabel": "Mục đã hoàn tiền",
+      "refundRecordsLabel": "Refund Records",
+      "currencySeparationNotice": "Các đơn vị tiền tệ không bao giờ bị cộng gộp hay tự quy đổi tỷ giá. Đơn Chờ thanh toán, Hết hạn và Đã hủy không được tính vào doanh thu.",
+      "empty": "Không có doanh thu nào khớp với bộ lọc đã chọn.",
+      "currencyCardTitle": "Tổng doanh thu ({currency})",
+      "currencyCardCounts": "{orders} đơn đã thanh toán · {items} bản",
+      "grossLabel": "Doanh thu gộp",
+      "refundedLabel": "Đã hoàn tiền",
+      "netLabel": "Doanh thu ròng",
+      "breakdownTitle": "Chi tiết theo Sales Channel × Tiền tệ",
+      "breakdownSubtitle": "Doanh thu gộp, hoàn tiền và doanh thu ròng theo từng kênh bán, tách biệt hoàn toàn theo tiền tệ.",
+      "colChannel": "Sales Channel",
+      "colCurrency": "Tiền tệ",
+      "colOrders": "Đơn đã thanh toán",
+      "colItems": "Số bản",
+      "fetchFailed": "Không thể tải báo cáo doanh thu.",
+      "channels": {
+        "ALL": "Tất cả kênh bán",
+        "WEBSITE": "Website (VietQR)",
+        "DISCORD": "Discord (Manual)",
+        "OTHER": "Khác (Manual)"
       }
     },
     "tags": {
