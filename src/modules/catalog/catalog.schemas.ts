@@ -130,3 +130,13 @@ export function formatVnd(amount: number): string {
     maximumFractionDigits: 0,
   }).format(amount)} VND`;
 }
+
+export function formatCurrencyAmount(amount: number, currency: string): string {
+  if (currency === "VND") {
+    return formatVnd(amount);
+  }
+  if (currency === "USD") {
+    return formatUsdCents(amount);
+  }
+  return `${amount} ${currency}`;
+}

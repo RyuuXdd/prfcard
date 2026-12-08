@@ -3,7 +3,10 @@ import { toHttpErrorResponse } from "@/infrastructure/http/http-error";
 import { createFulfillmentService } from "@/modules/fulfillment/fulfillment.factory";
 import type { RefundOrderInput } from "@/modules/fulfillment/fulfillment.schemas";
 import { createSellerAuthService } from "@/modules/identity/auth";
-import { serializeSellerOrder } from "@/modules/orders/order.serializer";
+import {
+  serializeRefundRecord,
+  serializeSellerOrder,
+} from "@/modules/orders/order.serializer";
 
 export async function POST(
   request: Request,
@@ -17,10 +20,7 @@ export async function POST(
       await createFulfillmentService().processRefund(orderId, body);
     return NextResponse.json({
       order: serializeSellerOrder(order),
-      refundRecord: {
-        ...refundRecord,
-        createdAt: refundRecord.createdAt.toISOString(),
-      },
+      refundRecord: serializeRefundRecord(refundRecord),
     });
   } catch (error) {
     return toHttpErrorResponse(error);

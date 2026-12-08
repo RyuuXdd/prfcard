@@ -70,7 +70,7 @@ export interface OrderEventRecord {
   createdAt: Date;
 }
 
-export interface RefundRecordDto {
+export interface PublicRefundRecordDto {
   id: string;
   orderId: string;
   orderItemId: string | null;
@@ -78,9 +78,12 @@ export interface RefundRecordDto {
   currency: string;
   refundTransactionRef: string;
   reason: string;
+  createdAt: Date;
+}
+
+export interface RefundRecordDto extends PublicRefundRecordDto {
   stockRestored: boolean;
   restoredCopies: number;
-  createdAt: Date;
 }
 
 export interface PublicOrderItemRecord {
@@ -116,7 +119,7 @@ export interface PublicOrderRecord {
   holderAccountsRevealed: boolean;
   items: PublicOrderItemRecord[];
   events: OrderEventRecord[];
-  refundRecords: RefundRecordDto[];
+  refundRecords: PublicRefundRecordDto[];
   paymentInstructions: VietQrPaymentInstructions | null;
 }
 
@@ -228,7 +231,22 @@ function mapIgnHistory(
   }));
 }
 
-function mapRefundRecords(
+function mapPublicRefundRecords(
+  records: PrismaOrderDetail["refundRecords"],
+): PublicRefundRecordDto[] {
+  return records.map((rec) => ({
+    id: rec.id,
+    orderId: rec.orderId,
+    orderItemId: rec.orderItemId,
+    amount: rec.amount,
+    currency: rec.currency,
+    refundTransactionRef: rec.refundTransactionRef,
+    reason: rec.reason,
+    createdAt: rec.createdAt,
+  }));
+}
+
+function mapSellerRefundRecords(
   records: PrismaOrderDetail["refundRecords"],
 ): RefundRecordDto[] {
   return records.map((rec) => ({
@@ -263,7 +281,6 @@ function mapOrderBase(row: PrismaOrderDetail) {
     expiredAt: row.expiredAt,
     createdAt: row.createdAt,
     events: mapEvents(row.events),
-    refundRecords: mapRefundRecords(row.refundRecords),
   };
 }
 
@@ -276,6 +293,7 @@ function mapPublicOrder(
   return {
     ...mapOrderBase(row),
     holderAccountsRevealed: revealHolders,
+    refundRecords: mapPublicRefundRecords(row.refundRecords),
     items: row.items.map((item) => {
       const revealItemHolder = isHolderAccountRevealAllowed(
         row.status,
@@ -310,6 +328,7 @@ function mapPublicOrder(
 function mapSellerOrder(row: PrismaOrderDetail): SellerOrderRecord {
   return {
     ...mapOrderBase(row),
+    refundRecords: mapSellerRefundRecords(row.refundRecords),
     items: row.items.map((item) => ({
       id: item.id,
       profileCardId: item.profileCardId,

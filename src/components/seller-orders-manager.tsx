@@ -25,19 +25,86 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { readApiErrorMessage } from "@/lib/http-client";
-import { formatUsdCents, formatVnd } from "@/modules/catalog/catalog.schemas";
+import { formatCurrencyAmount } from "@/modules/catalog/catalog.schemas";
 import type { SerializedSellerOrder } from "@/modules/orders/order.serializer";
 
 export type { SerializedSellerOrder };
 
-function formatOrderCurrency(amount: number, currency: string): string {
-  if (currency === "VND") {
-    return formatVnd(amount);
-  }
-  if (currency === "USD") {
-    return formatUsdCents(amount);
-  }
-  return `${amount} ${currency}`;
+function InlineRefundForm({
+  testIdSuffix,
+  inputIdSuffix,
+  refundRef,
+  refundReason,
+  disabled,
+  labels,
+  onChangeRef,
+  onChangeReason,
+  onSubmit,
+  onCancel,
+}: {
+  testIdSuffix: string;
+  inputIdSuffix: string;
+  refundRef: string;
+  refundReason: string;
+  disabled: boolean;
+  labels: {
+    refLabel: string;
+    refPlaceholder: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    confirmButton: string;
+    cancelButton: string;
+  };
+  onChangeRef: (value: string) => void;
+  onChangeReason: (value: string) => void;
+  onSubmit: (event: React.FormEvent) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <form
+      onSubmit={onSubmit}
+      data-testid={`refund-form-${testIdSuffix}`}
+      className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 sm:grid-cols-12 sm:items-end"
+    >
+      <div className="space-y-1 sm:col-span-4">
+        <Label htmlFor={`refund-ref-${inputIdSuffix}`}>{labels.refLabel}</Label>
+        <Input
+          id={`refund-ref-${inputIdSuffix}`}
+          required
+          value={refundRef}
+          onChange={(e) => onChangeRef(e.target.value)}
+          placeholder={labels.refPlaceholder}
+          data-testid={`refund-ref-input-${testIdSuffix}`}
+        />
+      </div>
+      <div className="space-y-1 sm:col-span-5">
+        <Label htmlFor={`refund-reason-${inputIdSuffix}`}>
+          {labels.reasonLabel}
+        </Label>
+        <Input
+          id={`refund-reason-${inputIdSuffix}`}
+          value={refundReason}
+          onChange={(e) => onChangeReason(e.target.value)}
+          placeholder={labels.reasonPlaceholder}
+          data-testid={`refund-reason-input-${testIdSuffix}`}
+        />
+      </div>
+      <div className="flex gap-2 sm:col-span-3 sm:justify-end">
+        <Button
+          type="submit"
+          size="sm"
+          variant="destructive"
+          disabled={disabled}
+          data-testid={`confirm-refund-btn-${testIdSuffix}`}
+        >
+          {labels.confirmButton}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+          {labels.cancelButton}
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 export function SellerOrdersManager({
@@ -215,7 +282,7 @@ export function SellerOrdersManager({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-foreground tabular-nums">
-                      {formatOrderCurrency(order.totalAmount, order.currency)}
+                      {formatCurrencyAmount(order.totalAmount, order.currency)}
                     </span>
                     {canFullRefund ? (
                       <Button
@@ -238,56 +305,25 @@ export function SellerOrdersManager({
                 </div>
 
                 {isRefundingThisOrder ? (
-                  <form
+                  <InlineRefundForm
+                    testIdSuffix={order.orderCode}
+                    inputIdSuffix={order.id}
+                    refundRef={refundRef}
+                    refundReason={refundReason}
+                    disabled={busyKey !== null}
+                    labels={{
+                      refLabel: t("refundRefLabel"),
+                      refPlaceholder: t("refundRefPlaceholder"),
+                      reasonLabel: t("refundReasonLabel"),
+                      reasonPlaceholder: t("refundReasonPlaceholder"),
+                      confirmButton: t("confirmRefundButton"),
+                      cancelButton: t("cancelButton"),
+                    }}
+                    onChangeRef={setRefundRef}
+                    onChangeReason={setRefundReason}
                     onSubmit={handleSubmitRefund}
-                    data-testid={`refund-form-${order.orderCode}`}
-                    className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 sm:grid-cols-12 sm:items-end"
-                  >
-                    <div className="space-y-1 sm:col-span-4">
-                      <Label htmlFor={`refund-ref-${order.id}`}>
-                        {t("refundRefLabel")}
-                      </Label>
-                      <Input
-                        id={`refund-ref-${order.id}`}
-                        required
-                        value={refundRef}
-                        onChange={(e) => setRefundRef(e.target.value)}
-                        placeholder={t("refundRefPlaceholder")}
-                        data-testid={`refund-ref-input-${order.orderCode}`}
-                      />
-                    </div>
-                    <div className="space-y-1 sm:col-span-5">
-                      <Label htmlFor={`refund-reason-${order.id}`}>
-                        {t("refundReasonLabel")}
-                      </Label>
-                      <Input
-                        id={`refund-reason-${order.id}`}
-                        value={refundReason}
-                        onChange={(e) => setRefundReason(e.target.value)}
-                        placeholder={t("refundReasonPlaceholder")}
-                        data-testid={`refund-reason-input-${order.orderCode}`}
-                      />
-                    </div>
-                    <div className="flex gap-2 sm:col-span-3 sm:justify-end">
-                      <Button
-                        type="submit"
-                        size="sm"
-                        variant="destructive"
-                        disabled={busyKey !== null}
-                        data-testid={`confirm-refund-btn-${order.orderCode}`}
-                      >
-                        {t("confirmRefundButton")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setRefundTarget(null)}
-                      >
-                        {t("cancelButton")}
-                      </Button>
-                    </div>
-                  </form>
+                    onCancel={() => setRefundTarget(null)}
+                  />
                 ) : null}
 
                 <ul className="divide-y divide-border/40 rounded-lg border border-border/50 bg-card/40 px-3">
@@ -429,58 +465,25 @@ export function SellerOrdersManager({
                         </div>
 
                         {isRefundingThisItem ? (
-                          <form
+                          <InlineRefundForm
+                            testIdSuffix={item.id}
+                            inputIdSuffix={item.id}
+                            refundRef={refundRef}
+                            refundReason={refundReason}
+                            disabled={busyKey !== null}
+                            labels={{
+                              refLabel: t("refundRefLabel"),
+                              refPlaceholder: t("refundRefPlaceholder"),
+                              reasonLabel: t("refundReasonLabel"),
+                              reasonPlaceholder: t("refundReasonPlaceholder"),
+                              confirmButton: t("confirmRefundButton"),
+                              cancelButton: t("cancelButton"),
+                            }}
+                            onChangeRef={setRefundRef}
+                            onChangeReason={setRefundReason}
                             onSubmit={handleSubmitRefund}
-                            data-testid={`refund-item-form-${item.id}`}
-                            className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 sm:grid-cols-12 sm:items-end"
-                          >
-                            <div className="space-y-1 sm:col-span-4">
-                              <Label htmlFor={`refund-ref-${item.id}`}>
-                                {t("refundRefLabel")}
-                              </Label>
-                              <Input
-                                id={`refund-ref-${item.id}`}
-                                required
-                                value={refundRef}
-                                onChange={(e) => setRefundRef(e.target.value)}
-                                placeholder={t("refundRefPlaceholder")}
-                                data-testid={`refund-ref-input-${item.id}`}
-                              />
-                            </div>
-                            <div className="space-y-1 sm:col-span-5">
-                              <Label htmlFor={`refund-reason-${item.id}`}>
-                                {t("refundReasonLabel")}
-                              </Label>
-                              <Input
-                                id={`refund-reason-${item.id}`}
-                                value={refundReason}
-                                onChange={(e) =>
-                                  setRefundReason(e.target.value)
-                                }
-                                placeholder={t("refundReasonPlaceholder")}
-                                data-testid={`refund-reason-input-${item.id}`}
-                              />
-                            </div>
-                            <div className="flex gap-2 sm:col-span-3 sm:justify-end">
-                              <Button
-                                type="submit"
-                                size="sm"
-                                variant="destructive"
-                                disabled={busyKey !== null}
-                                data-testid={`confirm-refund-btn-${item.id}`}
-                              >
-                                {t("confirmRefundButton")}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setRefundTarget(null)}
-                              >
-                                {t("cancelButton")}
-                              </Button>
-                            </div>
-                          </form>
+                            onCancel={() => setRefundTarget(null)}
+                          />
                         ) : null}
 
                         {item.ignHistory.length > 0 ? (
@@ -535,7 +538,7 @@ export function SellerOrdersManager({
                             {rec.refundTransactionRef}
                           </span>
                           <span>
-                            {formatOrderCurrency(rec.amount, rec.currency)}
+                            {formatCurrencyAmount(rec.amount, rec.currency)}
                           </span>
                           <span>
                             {rec.stockRestored

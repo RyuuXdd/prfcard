@@ -3,10 +3,16 @@ import type {
   OrderItemIgnHistoryRecord,
   PublicOrderItemRecord,
   PublicOrderRecord,
+  PublicRefundRecordDto,
   RefundRecordDto,
   SellerOrderItemRecord,
   SellerOrderRecord,
 } from "./order.service";
+
+export interface SerializedPublicRefundRecord
+  extends Omit<PublicRefundRecordDto, "createdAt"> {
+  createdAt: string;
+}
 
 export interface SerializedRefundRecord
   extends Omit<RefundRecordDto, "createdAt"> {
@@ -47,7 +53,7 @@ export interface SerializedPublicOrder
   createdAt: string;
   items: SerializedPublicOrderItem[];
   events: SerializedOrderEvent[];
-  refundRecords: SerializedRefundRecord[];
+  refundRecords: SerializedPublicRefundRecord[];
 }
 
 export interface SerializedSellerOrderItem
@@ -109,13 +115,22 @@ function serializeOrderTimestamps(order: {
   };
 }
 
-function serializeRefundRecords(
-  records: RefundRecordDto[],
-): SerializedRefundRecord[] {
-  return records.map((rec) => ({
-    ...rec,
-    createdAt: rec.createdAt.toISOString(),
-  }));
+export function serializeRefundRecord(
+  record: RefundRecordDto,
+): SerializedRefundRecord {
+  return {
+    ...record,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+function serializePublicRefundRecord(
+  record: PublicRefundRecordDto,
+): SerializedPublicRefundRecord {
+  return {
+    ...record,
+    createdAt: record.createdAt.toISOString(),
+  };
 }
 
 export function serializePublicOrder(
@@ -129,7 +144,7 @@ export function serializePublicOrder(
       ignHistory: serializeIgnHistory(item.ignHistory),
     })),
     events: serializeEvents(order.events),
-    refundRecords: serializeRefundRecords(order.refundRecords),
+    refundRecords: order.refundRecords.map(serializePublicRefundRecord),
   };
 }
 
@@ -144,6 +159,6 @@ export function serializeSellerOrder(
       ignHistory: serializeIgnHistory(item.ignHistory),
     })),
     events: serializeEvents(order.events),
-    refundRecords: serializeRefundRecords(order.refundRecords),
+    refundRecords: order.refundRecords.map(serializeRefundRecord),
   };
 }

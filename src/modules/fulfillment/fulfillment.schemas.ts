@@ -1,9 +1,8 @@
 import { z } from "zod";
 import type { OrderItemStatus, OrderStatus } from "@/generated/prisma/client";
 import { sanitizePlainText } from "@/modules/orders/order.schemas";
+import { MAX_GIFTS_PER_CARD_INSTANCE } from "@/shared/domain/game-server";
 import { entityIdSchema } from "@/shared/validation/id.schema";
-
-export const MAX_CARD_INSTANCE_GIFTS = 3;
 
 export const fulfillmentTargetStatusSchema = z.enum([
   "FRIEND_REQUEST_SENT",
@@ -37,11 +36,6 @@ export const refundOrderSchema = z.object({
     .optional()
     .default("")
     .transform((val) => sanitizePlainText(val)),
-  amount: z
-    .number()
-    .int("Refund amount must be an integer")
-    .positive("Refund amount must be greater than 0")
-    .optional(),
 });
 
 export type RefundOrderInput = z.input<typeof refundOrderSchema>;
@@ -88,10 +82,13 @@ export function computeRestoredRemainingGifts(
   currentRemaining: number,
   copiesToRestore: number,
 ): { nextRemaining: number; restoredCopies: number } {
-  const safeCurrent = Math.max(0, Math.min(MAX_CARD_INSTANCE_GIFTS, currentRemaining));
+  const safeCurrent = Math.max(
+    0,
+    Math.min(MAX_GIFTS_PER_CARD_INSTANCE, currentRemaining),
+  );
   const safeRestore = Math.max(0, copiesToRestore);
   const nextRemaining = Math.min(
-    MAX_CARD_INSTANCE_GIFTS,
+    MAX_GIFTS_PER_CARD_INSTANCE,
     safeCurrent + safeRestore,
   );
   return {

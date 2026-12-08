@@ -73,10 +73,13 @@ describe("Seller Per-Item Fulfillment, Friend Request Sent Email & Full/Partial 
     await db.disconnect();
   });
 
-  async function seedPaidTwoCopyOrder(initialGifts = 2) {
+  async function seedPaidTwoCopyOrder(
+    initialGifts = 2,
+    holderIgn = "FulfillHolderAsia",
+  ) {
     const card = await catalog.createProfileCard(
       {
-        title: "ML Bellona",
+        title: `ML Bellona ${holderIgn}`,
         description: "Pre-made Epic Seven card",
         priceUsdCents: 1500,
         priceVnd: 250000,
@@ -87,7 +90,7 @@ describe("Seller Per-Item Fulfillment, Friend Request Sent Email & Full/Partial 
     );
     const holder = await inventory.createHolderAccount({
       gameServer: "Asia",
-      inGameName: "FulfillHolderAsia",
+      inGameName: holderIgn,
     });
     const instance = await inventory.upsertCardInstance({
       profileCardId: card.id,
@@ -236,6 +239,8 @@ describe("Seller Per-Item Fulfillment, Friend Request Sent Email & Full/Partial 
     expect(tracking?.refundRecords[0]?.refundTransactionRef).toBe(
       "VCB-PARTIAL-001",
     );
+    expect("stockRestored" in (tracking?.refundRecords[0] ?? {})).toBe(false);
+    expect("restoredCopies" in (tracking?.refundRecords[0] ?? {})).toBe(false);
   });
 
   it("handles full paid Order refund (capping stock restoration at 3) and Payment Review refund (without restoring unconsumed stock)", async () => {
@@ -282,5 +287,19 @@ describe("Seller Per-Item Fulfillment, Friend Request Sent Email & Full/Partial 
     expect(reviewRefund.refundRecord.refundTransactionRef).toBe(
       "VCB-REVIEW-REF-1",
     );
+
+    // 3. Archiving Holder Account before refunding ungifted item must NOT report stockRestored: true
+    const { holder: archivedHolder, order: archivedHolderOrder } =
+      await seedPaidTwoCopyOrder(2, "ArchivedFulfillHolder");
+    await inventory.archiveHolderAccount(archivedHolder.id);
+    const archivedRefund = await fulfillment.processRefund(
+      archivedHolderOrder.id,
+      {
+        orderItemId: archivedHolderOrder.items[0]!.id,
+        refundTransactionRef: "VCB-ARCHIVED-HOLDER",
+      },
+    );
+    expect(archivedRefund.refundRecord.stockRestored).toBe(false);
+    expect(archivedRefund.refundRecord.restoredCopies).toBe(0);
   });
 });

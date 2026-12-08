@@ -26,7 +26,10 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { readApiErrorMessage } from "@/lib/http-client";
-import { formatVnd } from "@/modules/catalog/catalog.schemas";
+import {
+  formatCurrencyAmount,
+  formatVnd,
+} from "@/modules/catalog/catalog.schemas";
 import type {
   SerializedPublicOrder,
   SerializedPublicOrderItem,
@@ -573,9 +576,7 @@ export function OrderPaymentClient({
                     {rec.refundTransactionRef}
                   </span>
                   <span className="font-semibold text-foreground">
-                    {rec.currency === "VND"
-                      ? formatVnd(rec.amount)
-                      : `${rec.amount} ${rec.currency}`}
+                    {formatCurrencyAmount(rec.amount, rec.currency)}
                   </span>
                   {rec.reason ? <span>{rec.reason}</span> : null}
                   <span>{new Date(rec.createdAt).toLocaleString()}</span>

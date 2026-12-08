@@ -940,6 +940,28 @@ export class PaymentService {
           updatedAt: now,
         },
       });
+
+      const txRows = await tx.paymentTransaction.findMany({
+        where: { orderId: order.id },
+        select: { amountVnd: true },
+      });
+      const totalReceived = txRows.reduce((sum, r) => sum + r.amountVnd, 0);
+
+      await tx.refundRecord.create({
+        data: {
+          orderId: order.id,
+          orderItemId: null,
+          amount: totalReceived > 0 ? totalReceived : order.totalAmount,
+          currency: order.currency,
+          refundTransactionRef:
+            parsed.notes || `REVIEW-REFUND-${order.orderCode}`,
+          reason: parsed.notes || "Payment Review routed to refund",
+          stockRestored: false,
+          restoredCopies: 0,
+          createdAt: now,
+        },
+      });
+
       await recordOrderEvent(tx, {
         orderId: order.id,
         eventType: "ORDER_REFUNDED",

@@ -1,4 +1,8 @@
-import type { OrderStatus, PrismaClient } from "@/generated/prisma/client";
+import type {
+  OrderStatus,
+  Prisma,
+  PrismaClient,
+} from "@/generated/prisma/client";
 import { fromPrismaGameServer } from "@/infrastructure/db/game-server.mapper";
 import { recordOrderEvent } from "@/modules/orders/order-events";
 import type {
@@ -48,6 +52,13 @@ export interface FulfillmentServiceConfig {
   publicBaseUrl: string;
 }
 
+type OrderForRefund = Prisma.OrderGetPayload<{
+  include: {
+    items: true;
+    paymentTransactions: true;
+  };
+}>;
+
 export class FulfillmentService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -56,6 +67,71 @@ export class FulfillmentService {
     private readonly orderService: OrderService,
     private readonly config: FulfillmentServiceConfig,
   ) {}
+
+  private async lockOrderForUpdate(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<void> {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "order"
+      WHERE "id" = ${orderId}
+      FOR UPDATE
+    `;
+
+    if (locked.length === 0) {
+      throw new FulfillmentError("ORDER_NOT_FOUND", "Order not found.");
+    }
+  }
+
+  private async restoreCardInstanceGifts(
+    tx: Prisma.TransactionClient,
+    countByInstance: Map<string, number>,
+    now: Date,
+  ): Promise<number> {
+    const sortedInstanceIds = [...countByInstance.keys()].sort();
+    if (sortedInstanceIds.length === 0) {
+      return 0;
+    }
+
+    const lockedInstances = await tx.$queryRaw<
+      Array<{ id: string; remainingGifts: number; isActive: boolean }>
+    >`
+      SELECT ci."id",
+             ci."remainingGifts",
+             (ci."archivedAt" IS NULL AND ha."archivedAt" IS NULL AND pc."archivedAt" IS NULL) AS "isActive"
+      FROM "card_instance" ci
+      INNER JOIN "holder_account" ha ON ha."id" = ci."holderAccountId"
+      INNER JOIN "profile_card" pc ON pc."id" = ci."profileCardId"
+      WHERE ci."id" = ANY(${sortedInstanceIds}::text[])
+      ORDER BY ci."id" ASC
+      FOR UPDATE OF ci
+    `;
+
+    let totalRestoredCopies = 0;
+    for (const inst of lockedInstances) {
+      if (!inst.isActive) {
+        continue;
+      }
+      const restoreCount = countByInstance.get(inst.id) ?? 0;
+      const calc = computeRestoredRemainingGifts(
+        inst.remainingGifts,
+        restoreCount,
+      );
+      if (calc.restoredCopies > 0) {
+        totalRestoredCopies += calc.restoredCopies;
+        await tx.cardInstance.update({
+          where: { id: inst.id },
+          data: {
+            remainingGifts: calc.nextRemaining,
+            updatedAt: now,
+          },
+        });
+      }
+    }
+
+    return totalRestoredCopies;
+  }
 
   async transitionOrderItemStatus(
     orderId: string,
@@ -68,16 +144,7 @@ export class FulfillmentService {
     const now = this.clock.now();
 
     const emailContext = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "order"
-        WHERE "id" = ${validOrderId}
-        FOR UPDATE
-      `;
-
-      if (locked.length === 0) {
-        throw new FulfillmentError("ORDER_NOT_FOUND", "Order not found.");
-      }
+      await this.lockOrderForUpdate(tx, validOrderId);
 
       const order = await tx.order.findUniqueOrThrow({
         where: { id: validOrderId },
@@ -192,6 +259,277 @@ export class FulfillmentService {
     return updatedOrder;
   }
 
+  private async refundSingleItemInTx(
+    tx: Prisma.TransactionClient,
+    order: OrderForRefund,
+    orderItemId: string,
+    refundTransactionRef: string,
+    reason: string,
+    now: Date,
+  ) {
+    if (!FULFILLABLE_ORDER_STATUSES.has(order.status)) {
+      throw new FulfillmentError(
+        "ORDER_NOT_REFUNDABLE",
+        `Per-item refunds are only allowed on Paid or Partially Fulfilled/Refunded orders (current status: ${order.status}).`,
+      );
+    }
+
+    const targetItem = order.items.find((item) => item.id === orderItemId);
+    if (!targetItem) {
+      throw new FulfillmentError(
+        "ORDER_ITEM_NOT_FOUND",
+        "Order Item not found in this Order.",
+      );
+    }
+
+    if (targetItem.status === "GIFTED") {
+      throw new FulfillmentError(
+        "ITEM_ALREADY_GIFTED",
+        "Cannot refund an Order Item that has already been Gifted.",
+      );
+    }
+
+    if (
+      targetItem.status !== "WAITING_FOR_GIFT" &&
+      targetItem.status !== "FRIEND_REQUEST_SENT"
+    ) {
+      throw new FulfillmentError(
+        "ITEM_NOT_REFUNDABLE",
+        `Order Item is not refundable in status ${targetItem.status}.`,
+      );
+    }
+
+    const restoredCopies = await this.restoreCardInstanceGifts(
+      tx,
+      new Map([[targetItem.cardInstanceId, 1]]),
+      now,
+    );
+
+    await tx.stockReservation.updateMany({
+      where: { orderItemId: targetItem.id },
+      data: {
+        status: "RELEASED",
+        releasedAt: now,
+        updatedAt: now,
+      },
+    });
+
+    await tx.orderItem.update({
+      where: { id: targetItem.id },
+      data: {
+        status: "REFUNDED",
+        updatedAt: now,
+      },
+    });
+
+    const nextStatuses = order.items.map((item) =>
+      item.id === targetItem.id ? ("REFUNDED" as const) : item.status,
+    );
+    const rolledUpStatus = computeRolledUpOrderStatus(nextStatuses);
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        status: rolledUpStatus,
+        updatedAt: now,
+      },
+    });
+
+    const refundRow = await tx.refundRecord.create({
+      data: {
+        orderId: order.id,
+        orderItemId: targetItem.id,
+        amount: targetItem.unitPrice,
+        currency: targetItem.currency,
+        refundTransactionRef,
+        reason,
+        stockRestored: restoredCopies > 0,
+        restoredCopies,
+        createdAt: now,
+      },
+    });
+
+    const serverName = fromPrismaGameServer(targetItem.gameServer);
+    await recordOrderEvent(tx, {
+      orderId: order.id,
+      orderItemId: targetItem.id,
+      eventType: "ITEM_REFUNDED",
+      message: `${targetItem.cardTitleSnapshot} (${serverName}) — ${refundTransactionRef}`,
+      createdAt: now,
+    });
+
+    return refundRow;
+  }
+
+  private async refundPaymentReviewOrderInTx(
+    tx: Prisma.TransactionClient,
+    order: OrderForRefund,
+    refundTransactionRef: string,
+    reason: string,
+    now: Date,
+  ) {
+    await tx.stockReservation.updateMany({
+      where: { orderId: order.id, status: "ACTIVE" },
+      data: {
+        status: "RELEASED",
+        releasedAt: now,
+        updatedAt: now,
+      },
+    });
+
+    await tx.orderItem.updateMany({
+      where: { orderId: order.id },
+      data: {
+        status: "REFUNDED",
+        updatedAt: now,
+      },
+    });
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        status: "REFUNDED",
+        paymentReviewResolution: "ROUTED_TO_REFUND",
+        paymentReviewResolutionNotes: reason || refundTransactionRef,
+        paymentReviewResolvedAt: now,
+        updatedAt: now,
+      },
+    });
+
+    const totalReceived = order.paymentTransactions.reduce(
+      (sum, entry) => sum + entry.amountVnd,
+      0,
+    );
+    const refundAmount = totalReceived > 0 ? totalReceived : order.totalAmount;
+
+    const refundRow = await tx.refundRecord.create({
+      data: {
+        orderId: order.id,
+        orderItemId: null,
+        amount: refundAmount,
+        currency: order.currency,
+        refundTransactionRef,
+        reason,
+        stockRestored: false,
+        restoredCopies: 0,
+        createdAt: now,
+      },
+    });
+
+    await recordOrderEvent(tx, {
+      orderId: order.id,
+      eventType: "ORDER_REFUNDED",
+      message: refundTransactionRef,
+      createdAt: now,
+    });
+
+    return refundRow;
+  }
+
+  private async refundFullPaidOrderInTx(
+    tx: Prisma.TransactionClient,
+    order: OrderForRefund,
+    refundTransactionRef: string,
+    reason: string,
+    now: Date,
+  ) {
+    if (!FULFILLABLE_ORDER_STATUSES.has(order.status)) {
+      throw new FulfillmentError(
+        "ORDER_NOT_REFUNDABLE",
+        `Order ${order.orderCode} cannot be refunded in status ${order.status}.`,
+      );
+    }
+
+    if (order.items.some((item) => item.status === "GIFTED")) {
+      throw new FulfillmentError(
+        "ITEM_ALREADY_GIFTED",
+        "Cannot perform a full Order refund because one or more Order Items have already been Gifted. Refund remaining ungifted items individually.",
+      );
+    }
+
+    const refundableItems = order.items.filter(
+      (item) =>
+        item.status === "WAITING_FOR_GIFT" ||
+        item.status === "FRIEND_REQUEST_SENT",
+    );
+
+    if (refundableItems.length === 0) {
+      throw new FulfillmentError(
+        "ORDER_NOT_REFUNDABLE",
+        "No refundable ungifted Order Items remain on this Order.",
+      );
+    }
+
+    const countByInstance = new Map<string, number>();
+    for (const item of refundableItems) {
+      countByInstance.set(
+        item.cardInstanceId,
+        (countByInstance.get(item.cardInstanceId) ?? 0) + 1,
+      );
+    }
+
+    const totalRestoredCopies = await this.restoreCardInstanceGifts(
+      tx,
+      countByInstance,
+      now,
+    );
+
+    const refundableItemIds = refundableItems.map((item) => item.id);
+
+    await tx.stockReservation.updateMany({
+      where: { orderItemId: { in: refundableItemIds } },
+      data: {
+        status: "RELEASED",
+        releasedAt: now,
+        updatedAt: now,
+      },
+    });
+
+    await tx.orderItem.updateMany({
+      where: { id: { in: refundableItemIds } },
+      data: {
+        status: "REFUNDED",
+        updatedAt: now,
+      },
+    });
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        status: "REFUNDED",
+        updatedAt: now,
+      },
+    });
+
+    const refundAmount = refundableItems.reduce(
+      (sum, item) => sum + item.unitPrice,
+      0,
+    );
+
+    const refundRow = await tx.refundRecord.create({
+      data: {
+        orderId: order.id,
+        orderItemId: null,
+        amount: refundAmount,
+        currency: order.currency,
+        refundTransactionRef,
+        reason,
+        stockRestored: totalRestoredCopies > 0,
+        restoredCopies: totalRestoredCopies,
+        createdAt: now,
+      },
+    });
+
+    await recordOrderEvent(tx, {
+      orderId: order.id,
+      eventType: "ORDER_REFUNDED",
+      message: refundTransactionRef,
+      createdAt: now,
+    });
+
+    return refundRow;
+  }
+
   async processRefund(
     orderId: string,
     input: RefundOrderInput,
@@ -201,16 +539,7 @@ export class FulfillmentService {
     const now = this.clock.now();
 
     const createdRefund = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "order"
-        WHERE "id" = ${validOrderId}
-        FOR UPDATE
-      `;
-
-      if (locked.length === 0) {
-        throw new FulfillmentError("ORDER_NOT_FOUND", "Order not found.");
-      }
+      await this.lockOrderForUpdate(tx, validOrderId);
 
       const order = await tx.order.findUniqueOrThrow({
         where: { id: validOrderId },
@@ -220,312 +549,34 @@ export class FulfillmentService {
         },
       });
 
-      // Branch A: Per-Order Item partial refund
       if (parsed.orderItemId) {
-        if (!FULFILLABLE_ORDER_STATUSES.has(order.status)) {
-          throw new FulfillmentError(
-            "ORDER_NOT_REFUNDABLE",
-            `Per-item refunds are only allowed on Paid or Partially Fulfilled/Refunded orders (current status: ${order.status}).`,
-          );
-        }
-
-        const targetItem = order.items.find(
-          (item) => item.id === parsed.orderItemId,
+        return this.refundSingleItemInTx(
+          tx,
+          order,
+          parsed.orderItemId,
+          parsed.refundTransactionRef,
+          parsed.reason,
+          now,
         );
-        if (!targetItem) {
-          throw new FulfillmentError(
-            "ORDER_ITEM_NOT_FOUND",
-            "Order Item not found in this Order.",
-          );
-        }
-
-        if (targetItem.status === "GIFTED") {
-          throw new FulfillmentError(
-            "ITEM_ALREADY_GIFTED",
-            "Cannot refund an Order Item that has already been Gifted.",
-          );
-        }
-
-        if (
-          targetItem.status !== "WAITING_FOR_GIFT" &&
-          targetItem.status !== "FRIEND_REQUEST_SENT"
-        ) {
-          throw new FulfillmentError(
-            "ITEM_NOT_REFUNDABLE",
-            `Order Item is not refundable in status ${targetItem.status}.`,
-          );
-        }
-
-        const lockedInstances = await tx.$queryRaw<
-          Array<{
-            id: string;
-            remainingGifts: number;
-            archivedAt: Date | null;
-          }>
-        >`
-          SELECT "id", "remainingGifts", "archivedAt"
-          FROM "card_instance"
-          WHERE "id" = ${targetItem.cardInstanceId}
-          FOR UPDATE
-        `;
-
-        let restoredCopies = 0;
-        const inst = lockedInstances[0];
-        if (inst && inst.archivedAt === null) {
-          const calc = computeRestoredRemainingGifts(inst.remainingGifts, 1);
-          restoredCopies = calc.restoredCopies;
-          if (restoredCopies > 0) {
-            await tx.cardInstance.update({
-              where: { id: inst.id },
-              data: {
-                remainingGifts: calc.nextRemaining,
-                updatedAt: now,
-              },
-            });
-          }
-        }
-
-        await tx.stockReservation.updateMany({
-          where: { orderItemId: targetItem.id },
-          data: {
-            status: "RELEASED",
-            releasedAt: now,
-            updatedAt: now,
-          },
-        });
-
-        await tx.orderItem.update({
-          where: { id: targetItem.id },
-          data: {
-            status: "REFUNDED",
-            updatedAt: now,
-          },
-        });
-
-        const nextStatuses = order.items.map((item) =>
-          item.id === targetItem.id ? ("REFUNDED" as const) : item.status,
-        );
-        const rolledUpStatus = computeRolledUpOrderStatus(nextStatuses);
-
-        await tx.order.update({
-          where: { id: order.id },
-          data: {
-            status: rolledUpStatus,
-            updatedAt: now,
-          },
-        });
-
-        const refundRow = await tx.refundRecord.create({
-          data: {
-            orderId: order.id,
-            orderItemId: targetItem.id,
-            amount: parsed.amount ?? targetItem.unitPrice,
-            currency: targetItem.currency,
-            refundTransactionRef: parsed.refundTransactionRef,
-            reason: parsed.reason,
-            stockRestored: restoredCopies > 0,
-            restoredCopies,
-            createdAt: now,
-          },
-        });
-
-        const serverName = fromPrismaGameServer(targetItem.gameServer);
-        await recordOrderEvent(tx, {
-          orderId: order.id,
-          orderItemId: targetItem.id,
-          eventType: "ITEM_REFUNDED",
-          message: `${targetItem.cardTitleSnapshot} (${serverName}) — ${parsed.refundTransactionRef}`,
-          createdAt: now,
-        });
-
-        return refundRow;
       }
 
-      // Branch B: Full Order refund on Payment Review
       if (order.status === "PAYMENT_REVIEW") {
-        await tx.stockReservation.updateMany({
-          where: { orderId: order.id, status: "ACTIVE" },
-          data: {
-            status: "RELEASED",
-            releasedAt: now,
-            updatedAt: now,
-          },
-        });
-
-        await tx.orderItem.updateMany({
-          where: { orderId: order.id },
-          data: {
-            status: "REFUNDED",
-            updatedAt: now,
-          },
-        });
-
-        await tx.order.update({
-          where: { id: order.id },
-          data: {
-            status: "REFUNDED",
-            paymentReviewResolution: "ROUTED_TO_REFUND",
-            paymentReviewResolutionNotes:
-              parsed.reason || parsed.refundTransactionRef,
-            paymentReviewResolvedAt: now,
-            updatedAt: now,
-          },
-        });
-
-        const totalReceived = order.paymentTransactions.reduce(
-          (sum, entry) => sum + entry.amountVnd,
-          0,
-        );
-        const refundAmount =
-          parsed.amount ?? (totalReceived > 0 ? totalReceived : order.totalAmount);
-
-        const refundRow = await tx.refundRecord.create({
-          data: {
-            orderId: order.id,
-            orderItemId: null,
-            amount: refundAmount,
-            currency: order.currency,
-            refundTransactionRef: parsed.refundTransactionRef,
-            reason: parsed.reason,
-            stockRestored: false,
-            restoredCopies: 0,
-            createdAt: now,
-          },
-        });
-
-        await recordOrderEvent(tx, {
-          orderId: order.id,
-          eventType: "ORDER_REFUNDED",
-          message: parsed.refundTransactionRef,
-          createdAt: now,
-        });
-
-        return refundRow;
-      }
-
-      // Branch C: Full Order refund on Paid / Partially Fulfilled / Partially Refunded
-      if (!FULFILLABLE_ORDER_STATUSES.has(order.status)) {
-        throw new FulfillmentError(
-          "ORDER_NOT_REFUNDABLE",
-          `Order ${order.orderCode} cannot be refunded in status ${order.status}.`,
+        return this.refundPaymentReviewOrderInTx(
+          tx,
+          order,
+          parsed.refundTransactionRef,
+          parsed.reason,
+          now,
         );
       }
 
-      if (order.items.some((item) => item.status === "GIFTED")) {
-        throw new FulfillmentError(
-          "ITEM_ALREADY_GIFTED",
-          "Cannot perform a full Order refund because one or more Order Items have already been Gifted. Refund remaining ungifted items individually.",
-        );
-      }
-
-      const refundableItems = order.items.filter(
-        (item) =>
-          item.status === "WAITING_FOR_GIFT" ||
-          item.status === "FRIEND_REQUEST_SENT",
+      return this.refundFullPaidOrderInTx(
+        tx,
+        order,
+        parsed.refundTransactionRef,
+        parsed.reason,
+        now,
       );
-
-      if (refundableItems.length === 0) {
-        throw new FulfillmentError(
-          "ORDER_NOT_REFUNDABLE",
-          "No refundable ungifted Order Items remain on this Order.",
-        );
-      }
-
-      const countByInstance = new Map<string, number>();
-      for (const item of refundableItems) {
-        countByInstance.set(
-          item.cardInstanceId,
-          (countByInstance.get(item.cardInstanceId) ?? 0) + 1,
-        );
-      }
-
-      const sortedInstanceIds = [...countByInstance.keys()].sort();
-      const lockedInstances = await tx.$queryRaw<
-        Array<{ id: string; remainingGifts: number; archivedAt: Date | null }>
-      >`
-        SELECT "id", "remainingGifts", "archivedAt"
-        FROM "card_instance"
-        WHERE "id" = ANY(${sortedInstanceIds}::text[])
-        ORDER BY "id" ASC
-        FOR UPDATE
-      `;
-
-      let totalRestoredCopies = 0;
-      for (const inst of lockedInstances) {
-        if (inst.archivedAt !== null) {
-          continue;
-        }
-        const restoreCount = countByInstance.get(inst.id) ?? 0;
-        const calc = computeRestoredRemainingGifts(
-          inst.remainingGifts,
-          restoreCount,
-        );
-        if (calc.restoredCopies > 0) {
-          totalRestoredCopies += calc.restoredCopies;
-          await tx.cardInstance.update({
-            where: { id: inst.id },
-            data: {
-              remainingGifts: calc.nextRemaining,
-              updatedAt: now,
-            },
-          });
-        }
-      }
-
-      const refundableItemIds = refundableItems.map((item) => item.id);
-
-      await tx.stockReservation.updateMany({
-        where: { orderItemId: { in: refundableItemIds } },
-        data: {
-          status: "RELEASED",
-          releasedAt: now,
-          updatedAt: now,
-        },
-      });
-
-      await tx.orderItem.updateMany({
-        where: { id: { in: refundableItemIds } },
-        data: {
-          status: "REFUNDED",
-          updatedAt: now,
-        },
-      });
-
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: "REFUNDED",
-          updatedAt: now,
-        },
-      });
-
-      const defaultAmount = refundableItems.reduce(
-        (sum, item) => sum + item.unitPrice,
-        0,
-      );
-
-      const refundRow = await tx.refundRecord.create({
-        data: {
-          orderId: order.id,
-          orderItemId: null,
-          amount: parsed.amount ?? defaultAmount,
-          currency: order.currency,
-          refundTransactionRef: parsed.refundTransactionRef,
-          reason: parsed.reason,
-          stockRestored: totalRestoredCopies > 0,
-          restoredCopies: totalRestoredCopies,
-          createdAt: now,
-        },
-      });
-
-      await recordOrderEvent(tx, {
-        orderId: order.id,
-        eventType: "ORDER_REFUNDED",
-        message: parsed.refundTransactionRef,
-        createdAt: now,
-      });
-
-      return refundRow;
     });
 
     const updatedOrder = await this.orderService.getSellerOrderById(validOrderId);
