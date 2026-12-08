@@ -431,8 +431,12 @@ export class OrderService {
 
   async createWebsiteGuestOrder(
     input: GuestCheckoutInput,
+    options?: { buyerUserId?: string | null },
   ): Promise<PublicOrderRecord> {
     const parsed = guestCheckoutSchema.parse(input);
+    const linkedBuyerUserId = options?.buyerUserId
+      ? entityIdSchema.parse(options.buyerUserId)
+      : null;
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MS);
 
@@ -555,7 +559,7 @@ export class OrderService {
           orderCode,
           trackingToken,
           salesChannel: "WEBSITE",
-          userId: null,
+          userId: linkedBuyerUserId,
           buyerEmail: parsed.email,
           notes: parsed.notes,
           currency: "VND",
@@ -855,6 +859,20 @@ export class OrderService {
     });
 
     return mapPublicOrder(updated, this.config.vietqr);
+  }
+
+  async listOrdersForBuyer(userId: string): Promise<PublicOrderRecord[]> {
+    const validUserId = entityIdSchema.parse(userId);
+    await this.expireOverdueOrders();
+
+    // Strictly query by linked userId (never by unverified buyerEmail) to prevent order hijacking.
+    const rows = await this.prisma.order.findMany({
+      where: { userId: validUserId },
+      include: ORDER_DETAIL_INCLUDE,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+
+    return rows.map((row) => mapPublicOrder(row, this.config.vietqr));
   }
 
   async listSellerOrders(): Promise<SellerOrderRecord[]> {

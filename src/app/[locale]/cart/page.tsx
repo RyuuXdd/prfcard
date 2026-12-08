@@ -1,8 +1,10 @@
+import { headers } from "next/headers";
 import { ArrowLeft } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { CartCheckoutClient } from "@/components/cart-checkout-client";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { Link } from "@/i18n/navigation";
+import { createBuyerAuthService } from "@/modules/identity/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,9 @@ export default async function CartPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const requestHeaders = await headers();
+  const verifiedBuyer =
+    await createBuyerAuthService().getAuthenticatedBuyer(requestHeaders);
   const t = await getTranslations("cart");
   const tCatalog = await getTranslations("catalog");
 
@@ -41,7 +46,17 @@ export default async function CartPage({
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <CartCheckoutClient />
+        <CartCheckoutClient
+          authenticatedBuyer={
+            verifiedBuyer
+              ? {
+                  name: verifiedBuyer.buyer.name,
+                  email: verifiedBuyer.buyer.email,
+                  emailVerified: verifiedBuyer.buyer.emailVerified,
+                }
+              : null
+          }
+        />
       </main>
     </div>
   );

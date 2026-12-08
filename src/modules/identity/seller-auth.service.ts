@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   email: string;
   name: string;
   role: AppUserRole;
+  emailVerified?: boolean;
 }
 
 export interface ActiveSession {

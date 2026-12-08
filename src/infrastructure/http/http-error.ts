@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { CatalogError } from "@/modules/catalog/catalog.service";
 import { WatermarkError } from "@/modules/catalog/watermark.service";
 import { FulfillmentError } from "@/modules/fulfillment/fulfillment.service";
+import { BuyerAuthorizationError } from "@/modules/identity/buyer-auth.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
 import { NotificationError } from "@/modules/notifications/notification.service";
@@ -11,6 +12,14 @@ import { PaymentError } from "@/modules/payments/payment.service";
 
 export function toHttpErrorResponse(error: unknown): NextResponse {
   if (error instanceof SellerAuthorizationError) {
+    const status = error.code === "FORBIDDEN" ? 403 : 401;
+    return NextResponse.json(
+      { code: error.code, error: error.message },
+      { status },
+    );
+  }
+
+  if (error instanceof BuyerAuthorizationError) {
     const status = error.code === "FORBIDDEN" ? 403 : 401;
     return NextResponse.json(
       { code: error.code, error: error.message },

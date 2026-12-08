@@ -37,7 +37,17 @@ interface ExpandedCopySlot {
   copyIndex: number;
 }
 
-export function CartCheckoutClient() {
+export interface CartCheckoutClientProps {
+  authenticatedBuyer?: {
+    name: string;
+    email: string;
+    emailVerified: boolean;
+  } | null;
+}
+
+export function CartCheckoutClient({
+  authenticatedBuyer = null,
+}: CartCheckoutClientProps) {
   const t = useTranslations("cart");
   const tCommon = useTranslations("common");
   const router = useRouter();
@@ -51,7 +61,7 @@ export function CartCheckoutClient() {
     clearCart,
   } = useCart();
 
-  const [email, setEmail] = React.useState("");
+  const [email, setEmail] = React.useState(authenticatedBuyer?.email ?? "");
   const [notes, setNotes] = React.useState("");
   const [buyerIgns, setBuyerIgns] = React.useState<Record<string, string>>({});
   const [submitting, setSubmitting] = React.useState(false);
@@ -81,6 +91,7 @@ export function CartCheckoutClient() {
     try {
       const response = await fetch("/api/orders/checkout", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
@@ -259,6 +270,15 @@ export function CartCheckoutClient() {
                     aria-hidden="true"
                   />
                   <span>{error}</span>
+                </div>
+              ) : null}
+
+              {authenticatedBuyer ? (
+                <div
+                  data-testid="checkout-signed-in-banner"
+                  className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-foreground"
+                >
+                  {t("signedInBanner", { email: authenticatedBuyer.email })}
                 </div>
               ) : null}
 
