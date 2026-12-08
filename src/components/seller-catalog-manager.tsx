@@ -377,7 +377,10 @@ export function SellerCatalogManager({
           onInventoryChanged={refreshData}
         />
       ) : activeTab === "orders" ? (
-        <SellerOrdersManager orders={sellerOrders} />
+        <SellerOrdersManager
+          orders={sellerOrders}
+          onOrderChanged={refreshData}
+        />
       ) : activeTab === "paymentReview" ? (
         <SellerPaymentReviewManager
           orders={paymentReviewOrders}

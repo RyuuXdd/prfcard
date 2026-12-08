@@ -150,6 +150,7 @@
     "ignUpdateFailed": "Không thể cập nhật Buyer IGN.",
     "ignLockedLabel": "Buyer IGN đã khóa",
     "ignHistoryTitle": "Lịch sử chỉnh sửa Buyer IGN",
+    "refundRecordsTitle": "Bản ghi hoàn tiền (Refund Records)",
     "timelineTitle": "Lịch sử đơn hàng & tặng In-Game Gift",
     "events": {
       "ORDER_CREATED": "Đơn hàng đã tạo kèm giữ chỗ tồn kho 15 phút chờ thanh toán VietQR.",
@@ -235,13 +236,29 @@
       "emptyInstances": "Chưa có Card Instance nào."
     },
     "orders": {
-      "title": "Đơn hàng & Lịch sử Buyer IGN",
-      "subtitle": "Xem toàn bộ đơn hàng, Holder Account đã phân bổ, Buyer IGN hiện tại và lịch sử chỉnh sửa Buyer IGN bất biến.",
+      "title": "Đơn hàng, Tặng In-Game Gift & Hoàn tiền",
+      "subtitle": "Cập nhật trạng thái tặng In-Game Gift từng mục, gửi email nhắc kết bạn, xử lý hoàn tiền toàn phần/một phần bằng Refund Record bất biến và xem lịch sử Buyer IGN.",
       "empty": "Chưa có đơn hàng nào.",
       "notesLabel": "Ghi chú của Buyer",
       "holderLabel": "Holder Account",
       "buyerIgnLabel": "Buyer IGN",
-      "ignHistoryTitle": "Lịch sử thay đổi Buyer IGN"
+      "ignHistoryTitle": "Lịch sử thay đổi Buyer IGN",
+      "friendRequestSentButton": "Đã gửi lời mời kết bạn",
+      "markGiftedButton": "Đánh dấu Đã tặng",
+      "giftedFinalLabel": "Đã tặng (không thể hoàn)",
+      "refundItemButton": "Hoàn tiền mục này",
+      "fullRefundButton": "Hoàn tiền cả đơn",
+      "refundRefLabel": "Mã giao dịch hoàn tiền",
+      "refundRefPlaceholder": "vd: VCB-REF-20261208",
+      "refundReasonLabel": "Lý do (tùy chọn)",
+      "refundReasonPlaceholder": "vd: Buyer yêu cầu hủy trước khi tặng",
+      "confirmRefundButton": "Xác nhận hoàn tiền",
+      "cancelButton": "Hủy",
+      "fulfillFailed": "Không thể cập nhật trạng thái In-Game Gift.",
+      "refundFailed": "Không thể tạo Refund Record.",
+      "refundRecordsTitle": "Bản ghi hoàn tiền bất biến (Refund Records)",
+      "stockRestoredCount": "Đã hoàn tồn kho (+{count})",
+      "stockNotRestored": "Không hoàn tồn kho"
     },
     "paymentReview": {
       "title": "Hàng đợi Payment Review",

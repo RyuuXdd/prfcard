@@ -256,6 +256,7 @@ model Order {
   paymentTransactions          PaymentTransaction[]
   events                       OrderEvent[]
   ignHistoryEntries            OrderItemIgnHistory[]
+  refundRecords                RefundRecord[]
 
   @@index([status, expiresAt])
   @@index([buyerEmail])
@@ -284,6 +285,7 @@ model OrderItem {
   reservation       StockReservation?
   ignHistory        OrderItemIgnHistory[]
   events            OrderEvent[]
+  refundRecords     RefundRecord[]
 
   @@index([orderId])
   @@index([cardInstanceId])
@@ -357,4 +359,23 @@ model OrderEvent {
 
   @@index([orderId, createdAt])
   @@map("order_event")
+}
+
+model RefundRecord {
+  id                   String     @id @default(cuid())
+  orderId              String
+  orderItemId          String?
+  amount               Int
+  currency             String
+  refundTransactionRef String
+  reason               String     @default("")
+  stockRestored        Boolean
+  restoredCopies       Int        @default(0)
+  createdAt            DateTime
+  order                Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem            OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([orderItemId])
+  @@map("refund_record")
 }

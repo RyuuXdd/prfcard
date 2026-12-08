@@ -70,6 +70,19 @@ export interface OrderEventRecord {
   createdAt: Date;
 }
 
+export interface RefundRecordDto {
+  id: string;
+  orderId: string;
+  orderItemId: string | null;
+  amount: number;
+  currency: string;
+  refundTransactionRef: string;
+  reason: string;
+  stockRestored: boolean;
+  restoredCopies: number;
+  createdAt: Date;
+}
+
 export interface PublicOrderItemRecord {
   id: string;
   profileCardId: string;
@@ -103,6 +116,7 @@ export interface PublicOrderRecord {
   holderAccountsRevealed: boolean;
   items: PublicOrderItemRecord[];
   events: OrderEventRecord[];
+  refundRecords: RefundRecordDto[];
   paymentInstructions: VietQrPaymentInstructions | null;
 }
 
@@ -139,6 +153,7 @@ export interface SellerOrderRecord {
   createdAt: Date;
   items: SellerOrderItemRecord[];
   events: OrderEventRecord[];
+  refundRecords: RefundRecordDto[];
 }
 
 export interface OrderServiceConfig {
@@ -167,6 +182,9 @@ const ORDER_DETAIL_INCLUDE = {
     },
   },
   events: {
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+  },
+  refundRecords: {
     orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
   },
 } satisfies Prisma.OrderInclude;
@@ -210,6 +228,23 @@ function mapIgnHistory(
   }));
 }
 
+function mapRefundRecords(
+  records: PrismaOrderDetail["refundRecords"],
+): RefundRecordDto[] {
+  return records.map((rec) => ({
+    id: rec.id,
+    orderId: rec.orderId,
+    orderItemId: rec.orderItemId,
+    amount: rec.amount,
+    currency: rec.currency,
+    refundTransactionRef: rec.refundTransactionRef,
+    reason: rec.reason,
+    stockRestored: rec.stockRestored,
+    restoredCopies: rec.restoredCopies,
+    createdAt: rec.createdAt,
+  }));
+}
+
 function mapOrderBase(row: PrismaOrderDetail) {
   return {
     id: row.id,
@@ -228,6 +263,7 @@ function mapOrderBase(row: PrismaOrderDetail) {
     expiredAt: row.expiredAt,
     createdAt: row.createdAt,
     events: mapEvents(row.events),
+    refundRecords: mapRefundRecords(row.refundRecords),
   };
 }
 

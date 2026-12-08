@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { CatalogError } from "@/modules/catalog/catalog.service";
 import { WatermarkError } from "@/modules/catalog/watermark.service";
+import { FulfillmentError } from "@/modules/fulfillment/fulfillment.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
 import { OrderError } from "@/modules/orders/order.service";
@@ -71,6 +72,17 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
               error.code === "OUT_OF_STOCK"
             ? 409
             : 400;
+    return NextResponse.json(
+      { code: error.code, error: error.message },
+      { status },
+    );
+  }
+
+  if (error instanceof FulfillmentError) {
+    const status =
+      error.code === "ORDER_NOT_FOUND" || error.code === "ORDER_ITEM_NOT_FOUND"
+        ? 404
+        : 409;
     return NextResponse.json(
       { code: error.code, error: error.message },
       { status },

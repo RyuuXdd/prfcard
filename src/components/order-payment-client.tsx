@@ -557,6 +557,35 @@ export function OrderPaymentClient({
         </CardContent>
       </Card>
 
+      {order.refundRecords.length > 0 ? (
+        <Card data-testid="order-refund-records">
+          <CardHeader>
+            <CardTitle className="text-base">{t("refundRecordsTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2 text-xs text-muted-foreground">
+              {order.refundRecords.map((rec) => (
+                <li
+                  key={rec.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/50 px-3 py-2 tabular-nums"
+                >
+                  <span className="font-mono font-semibold text-foreground">
+                    {rec.refundTransactionRef}
+                  </span>
+                  <span className="font-semibold text-foreground">
+                    {rec.currency === "VND"
+                      ? formatVnd(rec.amount)
+                      : `${rec.amount} ${rec.currency}`}
+                  </span>
+                  {rec.reason ? <span>{rec.reason}</span> : null}
+                  <span>{new Date(rec.createdAt).toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {order.events.length > 0 ? (
         <Card data-testid="order-events-timeline">
           <CardHeader>

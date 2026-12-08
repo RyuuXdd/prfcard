@@ -3,9 +3,15 @@ import type {
   OrderItemIgnHistoryRecord,
   PublicOrderItemRecord,
   PublicOrderRecord,
+  RefundRecordDto,
   SellerOrderItemRecord,
   SellerOrderRecord,
 } from "./order.service";
+
+export interface SerializedRefundRecord
+  extends Omit<RefundRecordDto, "createdAt"> {
+  createdAt: string;
+}
 
 export interface SerializedIgnHistory
   extends Omit<OrderItemIgnHistoryRecord, "changedAt"> {
@@ -32,6 +38,7 @@ export interface SerializedPublicOrder
     | "createdAt"
     | "items"
     | "events"
+    | "refundRecords"
   > {
   expiresAt: string;
   paidAt: string | null;
@@ -40,6 +47,7 @@ export interface SerializedPublicOrder
   createdAt: string;
   items: SerializedPublicOrderItem[];
   events: SerializedOrderEvent[];
+  refundRecords: SerializedRefundRecord[];
 }
 
 export interface SerializedSellerOrderItem
@@ -57,6 +65,7 @@ export interface SerializedSellerOrder
     | "createdAt"
     | "items"
     | "events"
+    | "refundRecords"
   > {
   expiresAt: string;
   paidAt: string | null;
@@ -65,6 +74,7 @@ export interface SerializedSellerOrder
   createdAt: string;
   items: SerializedSellerOrderItem[];
   events: SerializedOrderEvent[];
+  refundRecords: SerializedRefundRecord[];
 }
 
 function serializeIgnHistory(
@@ -99,6 +109,15 @@ function serializeOrderTimestamps(order: {
   };
 }
 
+function serializeRefundRecords(
+  records: RefundRecordDto[],
+): SerializedRefundRecord[] {
+  return records.map((rec) => ({
+    ...rec,
+    createdAt: rec.createdAt.toISOString(),
+  }));
+}
+
 export function serializePublicOrder(
   order: PublicOrderRecord,
 ): SerializedPublicOrder {
@@ -110,6 +129,7 @@ export function serializePublicOrder(
       ignHistory: serializeIgnHistory(item.ignHistory),
     })),
     events: serializeEvents(order.events),
+    refundRecords: serializeRefundRecords(order.refundRecords),
   };
 }
 
@@ -124,5 +144,6 @@ export function serializeSellerOrder(
       ignHistory: serializeIgnHistory(item.ignHistory),
     })),
     events: serializeEvents(order.events),
+    refundRecords: serializeRefundRecords(order.refundRecords),
   };
 }

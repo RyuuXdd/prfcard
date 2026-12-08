@@ -150,6 +150,7 @@
     "ignUpdateFailed": "Unable to update Buyer IGN.",
     "ignLockedLabel": "Buyer IGN locked",
     "ignHistoryTitle": "Buyer IGN Edit History",
+    "refundRecordsTitle": "Refund Records",
     "timelineTitle": "Order & In-Game Gift Timeline",
     "events": {
       "ORDER_CREATED": "Order created with 15-minute Stock Reservation awaiting VietQR payment.",
@@ -235,13 +236,29 @@
       "emptyInstances": "No Card Instances configured yet."
     },
     "orders": {
-      "title": "Orders & Buyer IGN History",
-      "subtitle": "Inspect all Orders, allocated Holder Accounts, current Buyer IGNs, and immutable Buyer IGN edit history.",
+      "title": "Orders, In-Game Gift Fulfillment & Refunds",
+      "subtitle": "Manage per-item In-Game Gift fulfillment, send Friend Request Sent email reminders, process full or partial Refund Records, and review Buyer IGN change history.",
       "empty": "No Orders placed yet.",
       "notesLabel": "Buyer Notes",
       "holderLabel": "Holder Account",
       "buyerIgnLabel": "Buyer IGN",
-      "ignHistoryTitle": "Buyer IGN Change History"
+      "ignHistoryTitle": "Buyer IGN Change History",
+      "friendRequestSentButton": "Friend Request Sent",
+      "markGiftedButton": "Mark Gifted",
+      "giftedFinalLabel": "Gifted (final)",
+      "refundItemButton": "Refund Item",
+      "fullRefundButton": "Full Order Refund",
+      "refundRefLabel": "Refund Transaction Reference / Code",
+      "refundRefPlaceholder": "e.g. VCB-REF-20261208",
+      "refundReasonLabel": "Reason (optional)",
+      "refundReasonPlaceholder": "e.g. Buyer requested refund before gift",
+      "confirmRefundButton": "Confirm Refund",
+      "cancelButton": "Cancel",
+      "fulfillFailed": "Unable to update Order Item fulfillment status.",
+      "refundFailed": "Unable to record Refund Record.",
+      "refundRecordsTitle": "Immutable Refund Records",
+      "stockRestoredCount": "Stock restored (+{count})",
+      "stockNotRestored": "No stock restored"
     },
     "paymentReview": {
       "title": "Payment Review Queue",
