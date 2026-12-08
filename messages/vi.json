@@ -201,6 +201,7 @@
       "inventory": "Holder & Server Stock",
       "orders": "Đơn hàng",
       "paymentReview": "Payment Review",
+      "notifications": "Thông báo",
       "revenue": "Doanh thu"
     },
     "errors": {
@@ -330,6 +331,28 @@
       "resolutions": {
         "APPROVED_PAID": "Đã duyệt → Đã thanh toán",
         "ROUTED_TO_REFUND": "Đã chuyển hoàn tiền"
+      }
+    },
+    "notifications": {
+      "title": "Trung tâm thông báo Seller",
+      "subtitle": "Danh sách thông báo lưu trữ cho các sự kiện Đơn đã thanh toán, Payment Review và cập nhật Buyer IGN được gửi song song với Discord Webhook riêng tư.",
+      "unreadBadge": "{count} chưa đọc",
+      "filterAll": "Tất cả",
+      "filterUnread": "Chưa đọc",
+      "markAllReadButton": "Đánh dấu tất cả đã đọc",
+      "markingAll": "Đang cập nhật...",
+      "markReadButton": "Đánh dấu đã đọc",
+      "viewOrderButton": "Mở đơn hàng",
+      "statusUnread": "Chưa đọc",
+      "statusRead": "Đã đọc",
+      "empty": "Chưa có thông báo nào cho Seller.",
+      "emptyUnread": "Không còn thông báo chưa đọc nào.",
+      "markReadFailed": "Không thể đánh dấu đã đọc thông báo.",
+      "markAllReadFailed": "Không thể đánh dấu tất cả thông báo đã đọc.",
+      "types": {
+        "ORDER_PAID": "Đơn đã thanh toán",
+        "ORDER_PAYMENT_REVIEW": "Payment Review",
+        "BUYER_IGN_UPDATED": "Cập nhật Buyer IGN"
       }
     },
     "revenue": {

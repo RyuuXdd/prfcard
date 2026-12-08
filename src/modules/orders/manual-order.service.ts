@@ -4,6 +4,7 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { toPrismaGameServer } from "@/infrastructure/db/game-server.mapper";
+import type { SellerNotificationService } from "@/modules/notifications/notification.service";
 import type { Clock } from "@/shared/clock/clock";
 import {
   activeStockReservationWhere,
@@ -39,6 +40,7 @@ export class ManualOrderService {
     private readonly prisma: PrismaClient,
     private readonly clock: Clock,
     private readonly orderService: OrderService,
+    private readonly notificationService?: SellerNotificationService,
   ) {}
 
   private async reloadSellerOrderOrThrow(
@@ -384,7 +386,7 @@ export class ManualOrderService {
     const validId = entityIdSchema.parse(orderId);
     const now = this.clock.now();
 
-    await this.prisma.$transaction(async (tx) => {
+    const confirmedSummary = await this.prisma.$transaction(async (tx) => {
       await this.orderService.expireOverdueOrders(tx);
       const order = await this.lockPendingManualOrder(
         tx,
@@ -469,7 +471,21 @@ export class ManualOrderService {
         message: order.paymentMethod,
         createdAt: now,
       });
+
+      return {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        salesChannel: order.salesChannel,
+        totalAmount: order.totalAmount,
+        currency: order.currency,
+        itemCount: order.items.length,
+        sourceLabel: order.paymentMethod,
+      };
     });
+
+    if (this.notificationService) {
+      await this.notificationService.notifyOrderPaid(confirmedSummary);
+    }
 
     return this.reloadSellerOrderOrThrow(validId);
   }

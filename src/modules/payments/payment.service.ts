@@ -9,6 +9,7 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { fromPrismaGameServer } from "@/infrastructure/db/game-server.mapper";
+import type { SellerNotificationService } from "@/modules/notifications/notification.service";
 import { recordOrderEvent } from "@/modules/orders/order-events";
 import type { OrderService } from "@/modules/orders/order.service";
 import type { Clock } from "@/shared/clock/clock";
@@ -180,6 +181,7 @@ export class PaymentService {
     private readonly prisma: PrismaClient,
     private readonly clock: Clock,
     private readonly orderService: OrderService,
+    private readonly notificationService?: SellerNotificationService,
   ) {}
 
   private async findDuplicateResult(
@@ -597,8 +599,32 @@ export class PaymentService {
       ...(parsed.bankAccountNo ? { bankAccountNo: parsed.bankAccountNo } : {}),
     };
 
+    type PostTxNotification =
+      | {
+          kind: "ORDER_PAID";
+          orderId: string;
+          orderCode: string;
+          salesChannel: "WEBSITE" | "DISCORD" | "OTHER";
+          totalAmount: number;
+          currency: string;
+          itemCount: number;
+          sourceLabel: string;
+        }
+      | {
+          kind: "ORDER_PAYMENT_REVIEW";
+          orderId: string;
+          orderCode: string;
+          reason: PaymentReviewReason;
+          expectedAmountVnd: number;
+          receivedAmountVnd: number;
+          uniqueTransactionId: string;
+        };
+
+    let postTxNotification: PostTxNotification | null = null;
+    let reconciliationResult: WebhookReconciliationResult;
+
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      reconciliationResult = await this.prisma.$transaction(async (tx) => {
         const duplicate = await this.findDuplicateResult(
           tx,
           parsed.transactionId,
@@ -801,6 +827,32 @@ export class PaymentService {
           },
         });
 
+        if (outcome === "PAID_ON_TIME" || outcome === "AUTO_RECOVERED") {
+          postTxNotification = {
+            kind: "ORDER_PAID",
+            orderId: order.id,
+            orderCode: order.orderCode,
+            salesChannel: order.salesChannel,
+            totalAmount: order.totalAmount,
+            currency: order.currency,
+            itemCount: order.items.length,
+            sourceLabel:
+              outcome === "AUTO_RECOVERED"
+                ? "VietQR (Auto-Recovered)"
+                : "VietQR",
+          };
+        } else if (outcome === "PAYMENT_REVIEW" && reviewReason) {
+          postTxNotification = {
+            kind: "ORDER_PAYMENT_REVIEW",
+            orderId: order.id,
+            orderCode: order.orderCode,
+            reason: reviewReason,
+            expectedAmountVnd: order.totalAmount,
+            receivedAmountVnd: parsed.amountVnd,
+            uniqueTransactionId: parsed.transactionId,
+          };
+        }
+
         return {
           duplicate: false,
           outcome,
@@ -824,6 +876,21 @@ export class PaymentService {
 
       throw error;
     }
+
+    const pendingNotification = postTxNotification as PostTxNotification | null;
+    if (
+      this.notificationService &&
+      !reconciliationResult.duplicate &&
+      pendingNotification
+    ) {
+      if (pendingNotification.kind === "ORDER_PAID") {
+        await this.notificationService.notifyOrderPaid(pendingNotification);
+      } else {
+        await this.notificationService.notifyPaymentReview(pendingNotification);
+      }
+    }
+
+    return reconciliationResult;
   }
 
   async listPaymentReviewOrders(options?: {
@@ -870,7 +937,7 @@ export class PaymentService {
     const parsed = resolvePaymentReviewSchema.parse(input ?? {});
     const now = this.clock.now();
 
-    await this.prisma.$transaction(async (tx) => {
+    const approvedSummary = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockPaymentReviewOrder(tx, validOrderId);
       const acquired = await this.acquireAndConsumeCardInstances(
         tx,
@@ -905,7 +972,23 @@ export class PaymentService {
         eventType: "ORDER_PAID",
         createdAt: now,
       });
+
+      return {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        salesChannel: order.salesChannel,
+        totalAmount: order.totalAmount,
+        currency: order.currency,
+        itemCount: order.items.length,
+      };
     });
+
+    if (this.notificationService) {
+      await this.notificationService.notifyOrderPaid({
+        ...approvedSummary,
+        sourceLabel: "Payment Review Approved",
+      });
+    }
 
     return this.getPaymentReviewOrderById(validOrderId);
   }

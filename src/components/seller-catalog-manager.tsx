@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PriceDisplay } from "@/components/price-display";
 import { SellerInventoryManager } from "@/components/seller-inventory-manager";
+import { SellerNotificationCenter } from "@/components/seller-notification-center";
 import {
   SellerOrdersManager,
   type SerializedSellerOrder,
@@ -46,8 +47,18 @@ import type {
   CardInstanceRecord,
   HolderAccountRecord,
 } from "@/modules/inventory/inventory.service";
+import type { SerializedSellerNotification } from "@/modules/notifications/notification.serializer";
 import type { SerializedRevenueReport } from "@/modules/reporting/revenue.serializer";
 import { getAvailableServers } from "@/shared/domain/game-server";
+
+export type SellerWorkspaceTab =
+  | "cards"
+  | "inventory"
+  | "orders"
+  | "paymentReview"
+  | "notifications"
+  | "revenue"
+  | "tags";
 
 export interface SellerCatalogManagerProps {
   initialCards: ProfileCardRecord[];
@@ -57,6 +68,9 @@ export interface SellerCatalogManagerProps {
   initialPaymentReviewOrders: SerializedPaymentReviewOrder[];
   initialSellerOrders: SerializedSellerOrder[];
   initialRevenueReport: SerializedRevenueReport;
+  initialNotifications: SerializedSellerNotification[];
+  initialUnreadNotificationCount: number;
+  initialTab?: SellerWorkspaceTab;
 }
 
 const readResponseError = readApiErrorMessage;
@@ -69,13 +83,15 @@ export function SellerCatalogManager({
   initialPaymentReviewOrders,
   initialSellerOrders,
   initialRevenueReport,
+  initialNotifications,
+  initialUnreadNotificationCount,
+  initialTab = "cards",
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
 
-  const [activeTab, setActiveTab] = React.useState<
-    "cards" | "inventory" | "orders" | "paymentReview" | "revenue" | "tags"
-  >("cards");
+  const [activeTab, setActiveTab] =
+    React.useState<SellerWorkspaceTab>(initialTab);
   const [cards, setCards] = React.useState<ProfileCardRecord[]>(initialCards);
   const [tags, setTags] = React.useState<TagRecord[]>(initialTags);
   const [holderAccounts, setHolderAccounts] = React.useState<
@@ -90,6 +106,11 @@ export function SellerCatalogManager({
     React.useState<SerializedSellerOrder[]>(initialSellerOrders);
   const [revenueReport, setRevenueReport] =
     React.useState<SerializedRevenueReport>(initialRevenueReport);
+  const [notifications, setNotifications] = React.useState<
+    SerializedSellerNotification[]
+  >(initialNotifications);
+  const [unreadNotificationCount, setUnreadNotificationCount] =
+    React.useState<number>(initialUnreadNotificationCount);
   const [error, setError] = React.useState<string | null>(null);
 
   // Tag CRUD state
@@ -171,6 +192,19 @@ export function SellerCatalogManager({
       setRevenueReport(data.report);
     }
   };
+  const fetchNotifications = async () => {
+    const res = await fetch("/api/seller/notifications", {
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        unreadCount: number;
+        notifications: SerializedSellerNotification[];
+      };
+      setNotifications(data.notifications);
+      setUnreadNotificationCount(data.unreadCount);
+    }
+  };
 
   const refreshCatalog = async () => {
     await Promise.all([fetchCards(), fetchTags(), fetchInstances()]);
@@ -187,7 +221,27 @@ export function SellerCatalogManager({
       fetchOrders(),
       fetchPaymentReviews(),
       fetchRevenue(),
+      fetchNotifications(),
     ]);
+  };
+
+  const handleOpenOrderFromNotification = (
+    orderCode: string,
+    targetTab: "orders" | "paymentReview",
+  ) => {
+    setActiveTab(targetTab);
+    setError(null);
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => {
+        const selector =
+          targetTab === "paymentReview"
+            ? `[data-testid="review-order-${orderCode}"]`
+            : `[data-testid="seller-order-${orderCode}"]`;
+        document
+          .querySelector(selector)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    }
   };
 
   const refreshPaymentReviews = refreshOrders;
@@ -352,10 +406,7 @@ export function SellerCatalogManager({
     (order) => order.status === "PAYMENT_REVIEW",
   ).length;
 
-  const tabLabels: Record<
-    "cards" | "inventory" | "orders" | "paymentReview" | "revenue" | "tags",
-    string
-  > = {
+  const tabLabels: Record<SellerWorkspaceTab, string> = {
     cards: t("tabs.cards"),
     inventory: t("tabs.inventory"),
     orders: t("tabs.orders"),
@@ -363,6 +414,10 @@ export function SellerCatalogManager({
       pendingReviewCount > 0
         ? `${t("tabs.paymentReview")} (${pendingReviewCount})`
         : t("tabs.paymentReview"),
+    notifications:
+      unreadNotificationCount > 0
+        ? `${t("tabs.notifications")} (${unreadNotificationCount})`
+        : t("tabs.notifications"),
     revenue: t("tabs.revenue"),
     tags: t("tabs.tags"),
   };
@@ -380,6 +435,7 @@ export function SellerCatalogManager({
             "inventory",
             "orders",
             "paymentReview",
+            "notifications",
             "revenue",
             "tags",
           ] as const
@@ -393,6 +449,9 @@ export function SellerCatalogManager({
               onClick={() => {
                 setActiveTab(tab);
                 setError(null);
+                if (tab === "notifications") {
+                  void fetchNotifications();
+                }
               }}
               className={cn(
                 "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -437,6 +496,13 @@ export function SellerCatalogManager({
         <SellerPaymentReviewManager
           orders={paymentReviewOrders}
           onResolved={refreshPaymentReviews}
+        />
+      ) : activeTab === "notifications" ? (
+        <SellerNotificationCenter
+          notifications={notifications}
+          unreadCount={unreadNotificationCount}
+          onNotificationsChanged={fetchNotifications}
+          onOpenOrder={handleOpenOrderFromNotification}
         />
       ) : activeTab === "revenue" ? (
         <SellerRevenueDashboard initialReport={revenueReport} />

@@ -88,6 +88,12 @@ enum OrderEventType {
   ITEM_REFUNDED
 }
 
+enum SellerNotificationType {
+  ORDER_PAID
+  ORDER_PAYMENT_REVIEW
+  BUYER_IGN_UPDATED
+}
+
 model User {
   id            String    @id
   name          String
@@ -260,6 +266,7 @@ model Order {
   events                       OrderEvent[]
   ignHistoryEntries            OrderItemIgnHistory[]
   refundRecords                RefundRecord[]
+  notifications                SellerNotification[]
 
   @@index([status, expiresAt])
   @@index([buyerEmail])
@@ -381,4 +388,21 @@ model RefundRecord {
   @@index([orderId, createdAt])
   @@index([orderItemId])
   @@map("refund_record")
+}
+
+model SellerNotification {
+  id        String                 @id @default(cuid())
+  type      SellerNotificationType
+  orderId   String
+  orderCode String
+  title     String
+  message   String
+  isRead    Boolean                @default(false)
+  readAt    DateTime?
+  createdAt DateTime
+  order     Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([isRead, createdAt])
+  @@index([orderId, createdAt])
+  @@map("seller_notification")
 }

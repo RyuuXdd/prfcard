@@ -1,7 +1,10 @@
 import { headers } from "next/headers";
 import { ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { SellerCatalogManager } from "@/components/seller-catalog-manager";
+import {
+  SellerCatalogManager,
+  type SellerWorkspaceTab,
+} from "@/components/seller-catalog-manager";
 import { SellerSignOutButton } from "@/components/seller-signout-button";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +19,8 @@ import { redirect } from "@/i18n/navigation";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
 import { createInventoryService } from "@/modules/inventory/inventory.factory";
+import { createSellerNotificationService } from "@/modules/notifications/notification.factory";
+import { serializeSellerNotification } from "@/modules/notifications/notification.serializer";
 import { createOrderService } from "@/modules/orders/order.factory";
 import { serializeSellerOrder } from "@/modules/orders/order.serializer";
 import { createPaymentService } from "@/modules/payments/payment.factory";
@@ -24,12 +29,32 @@ import { serializeRevenueReport } from "@/modules/reporting/revenue.serializer";
 
 export const dynamic = "force-dynamic";
 
+const VALID_SELLER_TABS: ReadonlySet<SellerWorkspaceTab> = new Set([
+  "cards",
+  "inventory",
+  "orders",
+  "paymentReview",
+  "notifications",
+  "revenue",
+  "tags",
+]);
+
 export default async function SellerBackofficePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ tab?: string }>;
 }) {
   const { locale } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const requestedTab = resolvedSearchParams?.tab as
+    | SellerWorkspaceTab
+    | undefined;
+  const initialTab: SellerWorkspaceTab =
+    requestedTab && VALID_SELLER_TABS.has(requestedTab)
+      ? requestedTab
+      : "cards";
   setRequestLocale(locale);
 
   const requestHeaders = await headers();
@@ -46,6 +71,7 @@ export default async function SellerBackofficePage({
   const payments = createPaymentService();
   const orders = createOrderService();
   const reporting = createRevenueReportingService();
+  const notificationsService = createSellerNotificationService();
   const [
     cards,
     tags,
@@ -54,6 +80,7 @@ export default async function SellerBackofficePage({
     paymentReviewOrders,
     sellerOrders,
     revenueReport,
+    notificationList,
   ] = await Promise.all([
     catalog.listSellerProfileCards({ includeArchived: true }),
     catalog.listTags(),
@@ -62,6 +89,7 @@ export default async function SellerBackofficePage({
     payments.listPaymentReviewOrders({ includeResolved: true }),
     orders.listSellerOrders(),
     reporting.getRevenueReport(),
+    notificationsService.listNotifications(),
   ]);
 
   const serializedReviews = paymentReviewOrders.map((order) => ({
@@ -81,6 +109,9 @@ export default async function SellerBackofficePage({
 
   const serializedSellerOrders = sellerOrders.map(serializeSellerOrder);
   const serializedRevenueReport = serializeRevenueReport(revenueReport);
+  const serializedNotifications = notificationList.notifications.map(
+    serializeSellerNotification,
+  );
 
   const t = await getTranslations("seller");
 
@@ -135,6 +166,9 @@ export default async function SellerBackofficePage({
           initialPaymentReviewOrders={serializedReviews}
           initialSellerOrders={serializedSellerOrders}
           initialRevenueReport={serializedRevenueReport}
+          initialNotifications={serializedNotifications}
+          initialUnreadNotificationCount={notificationList.unreadCount}
+          initialTab={initialTab}
         />
       </main>
     </div>

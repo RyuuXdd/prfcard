@@ -5,6 +5,7 @@ import { WatermarkError } from "@/modules/catalog/watermark.service";
 import { FulfillmentError } from "@/modules/fulfillment/fulfillment.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
+import { NotificationError } from "@/modules/notifications/notification.service";
 import { OrderError } from "@/modules/orders/order.service";
 import { PaymentError } from "@/modules/payments/payment.service";
 
@@ -88,6 +89,13 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
     return NextResponse.json(
       { code: error.code, error: error.message },
       { status },
+    );
+  }
+
+  if (error instanceof NotificationError) {
+    return NextResponse.json(
+      { code: error.code, error: error.message },
+      { status: 404 },
     );
   }
 

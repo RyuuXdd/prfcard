@@ -201,6 +201,7 @@
       "inventory": "Holders & Stock",
       "orders": "Orders",
       "paymentReview": "Payment Review",
+      "notifications": "Notifications",
       "revenue": "Revenue"
     },
     "errors": {
@@ -330,6 +331,28 @@
       "resolutions": {
         "APPROVED_PAID": "Approved → Paid",
         "ROUTED_TO_REFUND": "Routed to Refund"
+      }
+    },
+    "notifications": {
+      "title": "Seller Notification Center",
+      "subtitle": "Persistent audit feed for Order Paid, Payment Review, and Buyer IGN update alerts dispatched alongside your private Discord Webhook.",
+      "unreadBadge": "{count} unread",
+      "filterAll": "All",
+      "filterUnread": "Unread",
+      "markAllReadButton": "Mark All as Read",
+      "markingAll": "Marking...",
+      "markReadButton": "Mark as Read",
+      "viewOrderButton": "Open Order",
+      "statusUnread": "Unread",
+      "statusRead": "Read",
+      "empty": "No Seller notifications yet.",
+      "emptyUnread": "You are all caught up — no unread notifications.",
+      "markReadFailed": "Unable to mark notification as read.",
+      "markAllReadFailed": "Unable to mark all notifications as read.",
+      "types": {
+        "ORDER_PAID": "Order Paid",
+        "ORDER_PAYMENT_REVIEW": "Payment Review",
+        "BUYER_IGN_UPDATED": "Buyer IGN Updated"
       }
     },
     "revenue": {

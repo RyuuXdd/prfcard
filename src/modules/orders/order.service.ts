@@ -12,6 +12,7 @@ import {
   fromPrismaGameServer,
   toPrismaGameServer,
 } from "@/infrastructure/db/game-server.mapper";
+import type { SellerNotificationService } from "@/modules/notifications/notification.service";
 import type { Clock } from "@/shared/clock/clock";
 import type { GameServer } from "@/shared/domain/game-server";
 import {
@@ -358,6 +359,7 @@ export class OrderService {
     private readonly clock: Clock,
     private readonly emailPort: EmailPort,
     private readonly config: OrderServiceConfig,
+    private readonly notificationService?: SellerNotificationService,
   ) {}
 
   async expireOverdueOrders(
@@ -699,6 +701,15 @@ export class OrderService {
     const parsed = updateBuyerIgnSchema.parse(input);
     const now = this.clock.now();
 
+    let ignNotificationPayload: {
+      orderId: string;
+      orderCode: string;
+      cardTitle: string;
+      gameServer: GameServer;
+      previousIgn: string;
+      newIgn: string;
+    } | null = null;
+
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.expireOverdueOrders(tx);
 
@@ -733,6 +744,7 @@ export class OrderService {
       }
 
       const previousIgn = targetItem.buyerIgn;
+      const serverName = fromPrismaGameServer(targetItem.gameServer);
 
       await tx.orderItem.update({
         where: { id: targetItem.id },
@@ -756,15 +768,30 @@ export class OrderService {
         orderId: order.id,
         orderItemId: targetItem.id,
         eventType: "BUYER_IGN_UPDATED",
-        message: `${targetItem.cardTitleSnapshot} (${fromPrismaGameServer(targetItem.gameServer)}): ${previousIgn} → ${parsed.buyerIgn}`,
+        message: `${targetItem.cardTitleSnapshot} (${serverName}): ${previousIgn} → ${parsed.buyerIgn}`,
         createdAt: now,
       });
+
+      ignNotificationPayload = {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        cardTitle: targetItem.cardTitleSnapshot,
+        gameServer: serverName,
+        previousIgn,
+        newIgn: parsed.buyerIgn,
+      };
 
       return tx.order.findUniqueOrThrow({
         where: { id: order.id },
         include: ORDER_DETAIL_INCLUDE,
       });
     });
+
+    if (this.notificationService && ignNotificationPayload) {
+      await this.notificationService.notifyBuyerIgnUpdated(
+        ignNotificationPayload,
+      );
+    }
 
     return mapPublicOrder(updated, this.config.vietqr);
   }
