@@ -1,11 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Check, Minus, Plus, Server, ShoppingBag } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Images,
+  MessageSquare,
+  Server,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCartOptional } from "@/components/cart/cart-provider";
+import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import {
   GAME_SERVERS,
@@ -13,72 +19,108 @@ import {
   type GameServer,
   type ServerStockMap,
 } from "@/shared/domain/game-server";
+import {
+  DEFAULT_DISCORD_CONTACT_URL,
+  DEFAULT_DISCORD_GALLERY_URL,
+} from "@/shared/env/env";
 
 export interface ServerSelectorCardInfo {
   id: string;
   slug: string;
   title: string;
-  previewImageUrl: string;
-  priceVnd: number;
-  priceUsdCents: number;
 }
 
 export interface ServerSelectorProps {
-  card?: ServerSelectorCardInfo;
+  card: ServerSelectorCardInfo;
   serverStock: ServerStockMap;
+  discordUrl?: string;
+  galleryUrl?: string;
 }
 
-export function ServerSelector({ card, serverStock }: ServerSelectorProps) {
+export function buildDiscordInquiryMessage(params: {
+  title: string;
+  slug: string;
+  selectedServer: GameServer | null;
+  pageUrl?: string;
+}): string {
+  const parts = [`Profile Card: ${params.title}`];
+  if (params.selectedServer) {
+    parts.push(`Server: ${params.selectedServer}`);
+  }
+  const referenceUrl =
+    params.pageUrl && params.pageUrl.trim().length > 0
+      ? params.pageUrl.trim()
+      : `/cards/${params.slug}`;
+  parts.push(`Link: ${referenceUrl}`);
+  return parts.join(" | ");
+}
+
+export function ServerSelector({
+  card,
+  serverStock,
+  discordUrl = DEFAULT_DISCORD_CONTACT_URL,
+  galleryUrl = DEFAULT_DISCORD_GALLERY_URL,
+}: ServerSelectorProps) {
   const t = useTranslations("catalog");
-  const cart = useCartOptional();
   const availableServers = getAvailableServers(serverStock);
   const [selectedServer, setSelectedServer] = React.useState<GameServer | null>(
     availableServers[0] ?? null,
   );
-  const [quantity, setQuantity] = React.useState(1);
-  const [justAdded, setJustAdded] = React.useState(false);
-
-  const maxStock = selectedServer ? serverStock[selectedServer] : 0;
+  const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
-    if (quantity > maxStock && maxStock > 0) {
-      setQuantity(maxStock);
-    } else if (maxStock > 0 && quantity < 1) {
-      setQuantity(1);
-    }
-  }, [maxStock, quantity]);
-
-  const canAddToCart = Boolean(cart && card && selectedServer && maxStock > 0);
-
-  const handleAddToCart = () => {
-    if (!cart || !card || !selectedServer || maxStock <= 0) {
+    if (!copied) {
       return;
     }
+    const timer = window.setTimeout(() => setCopied(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
-    cart.addItem({
-      profileCardId: card.id,
-      slug: card.slug,
+  const handleCopyCardDetails = async () => {
+    const pageUrl =
+      typeof window !== "undefined" ? window.location.href : undefined;
+    const message = buildDiscordInquiryMessage({
       title: card.title,
-      previewImageUrl: card.previewImageUrl,
-      gameServer: selectedServer,
-      priceVnd: card.priceVnd,
-      priceUsdCents: card.priceUsdCents,
-      quantity,
-      maxStock,
+      slug: card.slug,
+      selectedServer,
+      pageUrl,
     });
-    setJustAdded(true);
+
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message);
+      } else if (typeof document !== "undefined") {
+        const textarea = document.createElement("textarea");
+        textarea.value = message;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "absolute";
+        textarea.style.left = "-9999px";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopied(true);
+      toast.success(t("copiedInquiryToast"), {
+        description: selectedServer
+          ? `${card.title} (${selectedServer})`
+          : card.title,
+      });
+    } catch {
+      toast.error(t("copyFailedToast"));
+    }
   };
 
   return (
     <div className="space-y-4" data-testid="detail-server-selector">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Server className="h-4 w-4 text-secondary" aria-hidden="true" />
+          <Server className="size-4 text-highlight" aria-hidden="true" />
           <span>{t("selectServerTitle")}</span>
         </div>
         {selectedServer ? (
           <span
-            className="text-xs font-medium text-secondary"
+            className="text-xs font-semibold text-highlight"
             data-testid="selected-server-indicator"
           >
             {t("selectedServerLabel")}: {selectedServer}
@@ -110,29 +152,28 @@ export function ServerSelector({ card, serverStock }: ServerSelectorProps) {
               onClick={() => {
                 if (inStock) {
                   setSelectedServer(server);
-                  setQuantity(1);
-                  setJustAdded(false);
+                  setCopied(false);
                 }
               }}
               className={cn(
-                "flex flex-col items-start justify-between rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex min-h-14 flex-col items-start justify-between rounded-xl border px-3 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 inStock
                   ? isSelected
-                    ? "cursor-pointer border-primary bg-primary/20 text-foreground shadow-sm"
-                    : "cursor-pointer border-border/80 bg-background/60 text-foreground hover:border-primary/70 hover:bg-muted/60"
-                  : "cursor-not-allowed border-border/40 bg-background/30 text-muted-foreground opacity-55",
+                    ? "cursor-pointer border-primary bg-primary/15 text-foreground shadow-[var(--shadow-glow)]"
+                    : "cursor-pointer border-border bg-background text-foreground hover:border-primary/60 hover:bg-accent"
+                  : "cursor-not-allowed border-border/50 bg-muted/50 text-muted-foreground opacity-55",
               )}
             >
               <span className="flex w-full items-center justify-between text-sm font-semibold">
                 <span>{server}</span>
                 {isSelected ? (
                   <Check
-                    className="h-3.5 w-3.5 text-secondary"
+                    className="size-4 text-primary"
                     aria-hidden="true"
                   />
                 ) : null}
               </span>
-              <span className="mt-0.5 text-[11px] font-medium">
+              <span className="mt-0.5 text-xs font-medium tabular-nums">
                 {inStock
                   ? t("inStockCount", { count: stock })
                   : t("outOfStock")}
@@ -146,77 +187,60 @@ export function ServerSelector({ card, serverStock }: ServerSelectorProps) {
         <p className="text-xs font-medium text-muted-foreground">
           {t("noServerAvailable")}
         </p>
-      ) : canAddToCart ? (
-        <div className="space-y-3 border-t border-border/40 pt-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-medium text-foreground">
-              {t("quantityLabel")}
-            </span>
-            <div className="inline-flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={quantity <= 1}
-                aria-label="-"
-                data-testid="detail-qty-dec"
-                onClick={() => {
-                  setQuantity((q) => Math.max(1, q - 1));
-                  setJustAdded(false);
-                }}
-              >
-                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-              <span
-                className="min-w-8 text-center text-sm font-semibold tabular-nums"
-                data-testid="detail-qty-value"
-              >
-                {quantity}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={quantity >= maxStock}
-                aria-label="+"
-                data-testid="detail-qty-inc"
-                onClick={() => {
-                  setQuantity((q) => Math.min(maxStock, q + 1));
-                  setJustAdded(false);
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Button
-              type="button"
-              size="lg"
-              className="w-full"
-              data-testid="add-to-cart-btn"
-              onClick={handleAddToCart}
-            >
-              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-              <span>{justAdded ? t("addedToCart") : t("addToCart")}</span>
-            </Button>
-
-            {justAdded ? (
-              <Link
-                href="/cart"
-                data-testid="go-to-cart-link"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "default" }),
-                  "w-full",
-                )}
-              >
-                {t("viewCart")}
-              </Link>
-            ) : null}
-          </div>
-        </div>
       ) : null}
+
+      <div className="space-y-3 border-t border-border pt-4">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t("discordHint")}
+        </p>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="default"
+          className="w-full"
+          data-testid="copy-card-details-btn"
+          onClick={() => void handleCopyCardDetails()}
+        >
+          {copied ? (
+            <Check className="size-4 text-primary" aria-hidden="true" />
+          ) : (
+            <Copy className="size-4" aria-hidden="true" />
+          )}
+          <span>
+            {copied ? t("copiedCardDetails") : t("copyCardDetails")}
+          </span>
+        </Button>
+
+        <div className="flex flex-wrap gap-2.5">
+          <a
+            href={discordUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="detail-discord-contact-link"
+            className={cn(
+              buttonVariants({ variant: "default", size: "lg" }),
+              "flex-1",
+            )}
+          >
+            <MessageSquare className="size-4" aria-hidden="true" />
+            <span>{t("discordContactCta")}</span>
+            <ExternalLink className="size-4" aria-hidden="true" />
+          </a>
+
+          <a
+            href={galleryUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="detail-discord-gallery-link"
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+          >
+            <Images className="size-4" aria-hidden="true" />
+            <span>{t("galleryCta")}</span>
+            <ExternalLink className="size-4" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
     </div>
   );
 }

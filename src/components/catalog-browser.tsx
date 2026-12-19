@@ -1,16 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  Search,
-  SearchX,
-  Server,
-  Tag as TagIcon,
-  X,
-} from "lucide-react";
+import { Layers, Search, SearchX, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PriceDisplay } from "@/components/price-display";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -19,8 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Link, useRouter } from "@/i18n/navigation";
-import { cn } from "@/lib/utils";
+import type { CatalogSort } from "@/modules/catalog/catalog.schemas";
 import type {
   ProfileCardRecord,
   TagRecord,
@@ -31,14 +23,13 @@ import {
   type GameServer,
 } from "@/shared/domain/game-server";
 
-const DEFAULT_VISIBLE_TAG_COUNT = 6;
-
 export interface CatalogBrowserProps {
   cards: ProfileCardRecord[];
   tags: TagRecord[];
   initialQuery: string;
   initialTagSlug: string;
   initialServer: GameServer | "";
+  initialSort?: CatalogSort;
 }
 
 export function CatalogBrowser({
@@ -47,11 +38,11 @@ export function CatalogBrowser({
   initialQuery,
   initialTagSlug,
   initialServer,
+  initialSort = "newest",
 }: CatalogBrowserProps) {
   const t = useTranslations("catalog");
   const router = useRouter();
   const [query, setQuery] = React.useState(initialQuery);
-  const [tagsExpanded, setTagsExpanded] = React.useState(false);
 
   React.useEffect(() => {
     setQuery(initialQuery);
@@ -61,6 +52,7 @@ export function CatalogBrowser({
     nextQuery: string,
     nextTagSlug: string,
     nextServer: GameServer | "",
+    nextSort: CatalogSort,
   ) => {
     const params = new URLSearchParams();
     if (nextQuery.trim().length > 0) {
@@ -72,48 +64,32 @@ export function CatalogBrowser({
     if (nextServer.length > 0) {
       params.set("server", nextServer);
     }
+    if (nextSort !== "newest") {
+      params.set("sort", nextSort);
+    }
     const qs = params.toString();
     router.push(qs ? `/?${qs}` : "/", { scroll: false });
   };
 
-  const visibleTags = React.useMemo(() => {
-    if (tagsExpanded || tags.length <= DEFAULT_VISIBLE_TAG_COUNT) {
-      return tags;
-    }
-    const base = tags.slice(0, DEFAULT_VISIBLE_TAG_COUNT);
-    if (
-      initialTagSlug &&
-      !base.some((tag) => tag.slug === initialTagSlug)
-    ) {
-      const activeTag = tags.find((tag) => tag.slug === initialTagSlug);
-      if (activeTag) {
-        return [...base, activeTag];
-      }
-    }
-    return base;
-  }, [tags, tagsExpanded, initialTagSlug]);
-
-  const hiddenTagCount = Math.max(0, tags.length - visibleTags.length);
-  const canToggleTags = tags.length > DEFAULT_VISIBLE_TAG_COUNT;
-
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    navigateWithFilters(query, initialTagSlug, initialServer);
+    navigateWithFilters(query, initialTagSlug, initialServer, initialSort);
   };
 
   const handleClearFilters = () => {
     setQuery("");
-    navigateWithFilters("", "", "");
+    navigateWithFilters("", "", "", "newest");
   };
 
   const hasFilters =
     initialQuery.length > 0 ||
     initialTagSlug.length > 0 ||
-    initialServer.length > 0;
+    initialServer.length > 0 ||
+    initialSort !== "newest";
 
   return (
     <section className="space-y-6" aria-labelledby="catalog-heading">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1
             id="catalog-heading"
@@ -129,171 +105,122 @@ export function CatalogBrowser({
           </p>
         </div>
 
-        <form
-          onSubmit={handleSearchSubmit}
-          className="flex w-full max-w-md items-center gap-2"
-          role="search"
-        >
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
+        {hasFilters ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleClearFilters}
+            data-testid="catalog-clear-filters"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+            <span>{t("clearFilters")}</span>
+          </Button>
+        ) : null}
+      </div>
+
+      <div
+        className="rounded-xl border border-border bg-card p-3"
+        data-testid="catalog-filter-bar"
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="relative"
+            role="search"
+          >
+            <button
+              type="submit"
+              aria-label={t("searchButton")}
+              data-testid="catalog-search-btn"
+              className="absolute left-1.5 top-1/2 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Search className="size-4" aria-hidden="true" />
+            </button>
             <Input
               type="search"
               maxLength={100}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                const nextValue = event.target.value;
+                setQuery(nextValue);
+                if (nextValue.length === 0 && initialQuery.length > 0) {
+                  navigateWithFilters(
+                    "",
+                    initialTagSlug,
+                    initialServer,
+                    initialSort,
+                  );
+                }
+              }}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchPlaceholder")}
               data-testid="catalog-search-input"
-              className="pl-9"
+              className="pl-10"
             />
-          </div>
-          <Button type="submit" size="default" data-testid="catalog-search-btn">
-            {t("searchButton")}
-          </Button>
-        </form>
-      </div>
+          </form>
 
-      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label={t("serversFilterLabel")}
-        >
-          <button
-            type="button"
-            onClick={() => navigateWithFilters(query, initialTagSlug, "")}
-            aria-pressed={initialServer === ""}
-            data-testid="server-filter-all"
-            className={cn(
-              "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              initialServer === ""
-                ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
-            )}
+          <Select
+            aria-label={t("serversFilterLabel")}
+            data-testid="catalog-server-select"
+            value={initialServer}
+            onChange={(event) =>
+              navigateWithFilters(
+                query,
+                initialTagSlug,
+                event.target.value as GameServer | "",
+                initialSort,
+              )
+            }
           >
-            <Server className="size-3.5" aria-hidden="true" />
-            <span>{t("allServers")}</span>
-          </button>
+            <option value="">{t("allServers")}</option>
+            {GAME_SERVERS.map((server) => (
+              <option key={server} value={server}>
+                {server}
+              </option>
+            ))}
+          </Select>
 
-          {GAME_SERVERS.map((server) => {
-            const active = initialServer === server;
-            return (
-              <button
-                key={server}
-                type="button"
-                onClick={() =>
-                  navigateWithFilters(
-                    query,
-                    initialTagSlug,
-                    active ? "" : server,
-                  )
-                }
-                aria-pressed={active}
-                data-testid={`server-filter-${server.toLowerCase()}`}
-                className={cn(
-                  "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                    : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                )}
-              >
-                <span>{server}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {tags.length > 0 || hasFilters ? (
-          <div
-            className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3"
-            role="group"
+          <Select
             aria-label={t("tagsLabel")}
+            data-testid="catalog-tag-select"
+            value={initialTagSlug}
+            onChange={(event) =>
+              navigateWithFilters(
+                query,
+                event.target.value,
+                initialServer,
+                initialSort,
+              )
+            }
           >
-            {tags.length > 0 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => navigateWithFilters(query, "", initialServer)}
-                  aria-pressed={initialTagSlug === ""}
-                  data-testid="tag-filter-all"
-                  className={cn(
-                    "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    initialTagSlug === ""
-                      ? "border-highlight bg-highlight/15 text-highlight"
-                      : "border-border bg-background text-muted-foreground hover:border-highlight/40 hover:text-foreground",
-                  )}
-                >
-                  {t("allTags")}
-                </button>
+            <option value="">{t("allTags")}</option>
+            {tags.map((tag) => (
+              <option key={tag.id} value={tag.slug}>
+                {tag.name}
+              </option>
+            ))}
+          </Select>
 
-                {visibleTags.map((tag) => {
-                  const active = initialTagSlug === tag.slug;
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() =>
-                        navigateWithFilters(
-                          query,
-                          active ? "" : tag.slug,
-                          initialServer,
-                        )
-                      }
-                      aria-pressed={active}
-                      data-testid={`tag-filter-${tag.slug}`}
-                      className={cn(
-                        "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "border-highlight bg-highlight/15 text-highlight"
-                          : "border-border bg-background text-muted-foreground hover:border-highlight/40 hover:text-foreground",
-                      )}
-                    >
-                      <TagIcon className="size-3.5" aria-hidden="true" />
-                      <span>{tag.name}</span>
-                    </button>
-                  );
-                })}
-
-                {canToggleTags ? (
-                  <button
-                    type="button"
-                    onClick={() => setTagsExpanded((prev) => !prev)}
-                    aria-expanded={tagsExpanded}
-                    data-testid="tag-filter-toggle-expand"
-                    className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border border-dashed border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover:border-highlight/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {tagsExpanded ? (
-                      <>
-                        <span>{t("showLessTags")}</span>
-                        <ChevronUp className="size-3.5" aria-hidden="true" />
-                      </>
-                    ) : (
-                      <>
-                        <span>{t("showMoreTags", { count: hiddenTagCount })}</span>
-                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                      </>
-                    )}
-                  </button>
-                ) : null}
-              </>
-            ) : null}
-
-            {hasFilters ? (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                data-testid="catalog-clear-filters"
-                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-                <span>{t("clearFilters")}</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+          <Select
+            aria-label={t("sortLabel")}
+            data-testid="catalog-sort-select"
+            value={initialSort}
+            onChange={(event) =>
+              navigateWithFilters(
+                query,
+                initialTagSlug,
+                initialServer,
+                event.target.value as CatalogSort,
+              )
+            }
+          >
+            <option value="newest">{t("sortNewest")}</option>
+            <option value="oldest">{t("sortOldest")}</option>
+            <option value="price_asc">{t("sortPriceAsc")}</option>
+            <option value="price_desc">{t("sortPriceDesc")}</option>
+          </Select>
+        </div>
       </div>
 
       {cards.length === 0 ? (
@@ -394,7 +321,7 @@ export function CatalogBrowser({
                       priceUsdCents={card.priceUsdCents}
                       priceVnd={card.priceVnd}
                       internationalLabel={t("internationalLabel")}
-                      vietqrLabel={t("vietqrLabel")}
+                      vndLabel={t("vndLabel")}
                     />
                   </CardContent>
                 </Card>

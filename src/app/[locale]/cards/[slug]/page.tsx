@@ -1,11 +1,8 @@
 import {
   ArrowLeft,
-  ExternalLink,
   Gift,
-  Images,
   MessageSquare,
   Server,
-  UserCheck,
 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -13,7 +10,6 @@ import { PageShell } from "@/components/layout/page-shell";
 import { PriceDisplay } from "@/components/price-display";
 import { ServerSelector } from "@/components/server-selector";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -22,7 +18,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
-import { cn } from "@/lib/utils";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import {
   getPublicDiscordContactUrl,
@@ -55,7 +50,7 @@ export default async function ProfileCardDetailPage({
       body: t("step1Body"),
     },
     {
-      icon: UserCheck,
+      icon: MessageSquare,
       title: t("step2Title"),
       body: t("step2Body"),
     },
@@ -152,57 +147,30 @@ export default async function ProfileCardDetailPage({
             </CardHeader>
 
             <CardContent className="space-y-5 border-t border-border pt-5">
-              <ServerSelector
-                card={{
-                  id: card.id,
-                  slug: card.slug,
-                  title: card.title,
-                  previewImageUrl: card.previewImageUrl,
-                  priceVnd: card.priceVnd,
-                  priceUsdCents: card.priceUsdCents,
-                }}
-                serverStock={card.serverStock}
-              />
-
-              <div className="border-t border-border pt-5">
+              <div className="space-y-2">
                 <PriceDisplay
                   priceUsdCents={card.priceUsdCents}
                   priceVnd={card.priceVnd}
                   internationalLabel={t("internationalLabel")}
-                  vietqrLabel={t("vietqrLabel")}
+                  vndLabel={t("vndLabel")}
                   size="lg"
                 />
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("pricingNote")}
+                </p>
               </div>
 
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t("pricingNote")}
-              </p>
-
-              <div className="flex flex-wrap gap-2.5">
-                <a
-                  href={discordUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(
-                    buttonVariants({ variant: "secondary" }),
-                    "flex-1",
-                  )}
-                >
-                  <MessageSquare className="size-4" aria-hidden="true" />
-                  <span>{t("internationalCta")}</span>
-                  <ExternalLink className="size-4" aria-hidden="true" />
-                </a>
-                <a
-                  href={galleryUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="detail-discord-gallery-link"
-                  className={cn(buttonVariants({ variant: "outline" }))}
-                >
-                  <Images className="size-4" aria-hidden="true" />
-                  <span>{t("galleryCta")}</span>
-                  <ExternalLink className="size-4" aria-hidden="true" />
-                </a>
+              <div className="border-t border-border pt-5">
+                <ServerSelector
+                  card={{
+                    id: card.id,
+                    slug: card.slug,
+                    title: card.title,
+                  }}
+                  serverStock={card.serverStock}
+                  discordUrl={discordUrl}
+                  galleryUrl={galleryUrl}
+                />
               </div>
             </CardContent>
           </Card>

@@ -1,5 +1,7 @@
 # Atomic Stock Reservation and Non-Terminal Order Expiry
 
+> **Status**: Superseded by [ADR-0009](./0009-showcase-scope-reduction.md) (`StockReservation`, `Order`, and `PaymentReview` removed).
+
 Checkout places a 15-minute atomic `Stock Reservation` on each allocated `Card Instance` slot, and `Expired` is treated as a non-terminal `Order` state so late-arriving VietQR webhooks are either automatically recovered (if paid on time and stock is still free) or routed to `Payment Review` rather than dropped.
 
 Because each `Card Instance` holds at most 3 gifts and VietQR is a push-based bank transfer that the storefront cannot revoke once a QR code has been shown, three competing failure modes exist: concurrent buyers overselling the last copy, bank webhooks arriving slightly after the 15-minute expiry job even though the buyer paid on time, and buyers transferring money after the window expires. Atomic 15-minute reservations prevent concurrent overselling, while keeping `Expired` non-terminal lets the system inspect `transactionDate` to auto-recover genuinely on-time payments when stock is still free, and route true late transfers, amount mismatches, or stock conflicts to `Payment Review`.

@@ -1,5 +1,7 @@
 # Per-Holder Card Instance Inventory
 
+> **Status**: Amended by [ADR-0009](./0009-showcase-scope-reduction.md) (`HolderAccount` and `CardInstance` are retained for per-server showcase stock tracking, with `OrderItem` and `StockReservation` relations removed).
+
 Inventory is modeled at the `Card Instance` level—bound to a `(Profile Card, Game Server, Holder Account)` tuple with a maximum of 3 gift copies—rather than as a single stock counter per `(Profile Card, Game Server)`.
 
 Because the seller may maintain multiple `Holder Accounts` on the same `Game Server` and even hold copies of the same `Profile Card` across different accounts on that server, a flat per-server counter cannot tell the storefront which `Holder Account` IGN to reveal to a buyer after payment. Modeling each in-game card creation as a `Card Instance` lets the storefront compute `Server Stock` as the sum across active instances while binding each `Order Item` to an exact `Holder Account`.

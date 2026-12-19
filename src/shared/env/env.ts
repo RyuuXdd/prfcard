@@ -16,7 +16,6 @@ const serverEnvSchema = z.object({
   BETTER_AUTH_URL: z.url("BETTER_AUTH_URL must be a valid URL"),
   NEXT_PUBLIC_DISCORD_CONTACT_URL: optionalUrlSchema,
   NEXT_PUBLIC_DISCORD_GALLERY_URL: optionalUrlSchema,
-  DISCORD_WEBHOOK_URL: optionalUrlSchema,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -61,60 +60,43 @@ export const DEFAULT_DISCORD_CONTACT_URL =
   "https://discord.com/users/664009119006720020";
 export const DEFAULT_DISCORD_GALLERY_URL = "https://discord.gg/gBqkQa8VV";
 
+function parseSafePublicHttpUrl(
+  raw: string | undefined,
+  fallback: string,
+): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  const parsed = z.url().safeParse(trimmed);
+  if (!parsed.success) {
+    return fallback;
+  }
+  try {
+    const url = new URL(parsed.data);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      return fallback;
+    }
+    return parsed.data;
+  } catch {
+    return fallback;
+  }
+}
+
 export function getPublicDiscordContactUrl(
   source: Record<string, string | undefined> = process.env,
 ): string {
-  const raw = source["NEXT_PUBLIC_DISCORD_CONTACT_URL"]?.trim();
-  if (!raw) {
-    return DEFAULT_DISCORD_CONTACT_URL;
-  }
-  const parsed = z.url().safeParse(raw);
-  return parsed.success ? parsed.data : DEFAULT_DISCORD_CONTACT_URL;
+  return parseSafePublicHttpUrl(
+    source["NEXT_PUBLIC_DISCORD_CONTACT_URL"],
+    DEFAULT_DISCORD_CONTACT_URL,
+  );
 }
 
 export function getPublicDiscordGalleryUrl(
   source: Record<string, string | undefined> = process.env,
 ): string {
-  const raw = source["NEXT_PUBLIC_DISCORD_GALLERY_URL"]?.trim();
-  if (!raw) {
-    return DEFAULT_DISCORD_GALLERY_URL;
-  }
-  const parsed = z.url().safeParse(raw);
-  return parsed.success ? parsed.data : DEFAULT_DISCORD_GALLERY_URL;
-}
-
-export function getVietQrWebhookSecret(
-  source: Record<string, string | undefined> = process.env,
-): string | null {
-  const raw = source["VIETQR_WEBHOOK_SECRET"]?.trim();
-  return raw && raw.length >= 16 ? raw : null;
-}
-
-const ALLOWED_DISCORD_WEBHOOK_HOSTS = new Set([
-  "discord.com",
-  "discordapp.com",
-  "ptb.discord.com",
-  "canary.discord.com",
-]);
-
-export function getDiscordWebhookUrl(
-  source: Record<string, string | undefined> = process.env,
-): string | null {
-  const raw = source["DISCORD_WEBHOOK_URL"]?.trim();
-  if (!raw) {
-    return null;
-  }
-  try {
-    const parsed = new URL(raw);
-    if (
-      parsed.protocol !== "https:" ||
-      !ALLOWED_DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) ||
-      !parsed.pathname.startsWith("/api/webhooks/")
-    ) {
-      return null;
-    }
-    return parsed.toString();
-  } catch {
-    return null;
-  }
+  return parseSafePublicHttpUrl(
+    source["NEXT_PUBLIC_DISCORD_GALLERY_URL"],
+    DEFAULT_DISCORD_GALLERY_URL,
+  );
 }

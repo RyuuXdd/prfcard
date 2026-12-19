@@ -3,17 +3,11 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getPrismaClient } from "@/infrastructure/db/prisma";
-import { getEmailPort } from "@/infrastructure/email/console-email.adapter";
 import { systemClock, type Clock } from "@/shared/clock/clock";
 import {
   parseServerEnv,
   type SellerBootstrapCredentials,
 } from "@/shared/env/env";
-import type { EmailPort } from "@/shared/ports/email.port";
-import {
-  BuyerAuthService,
-  convertGuestOrdersForVerifiedBuyer,
-} from "./buyer-auth.service";
 import {
   SellerAuthService,
   type ActiveSession,
@@ -25,14 +19,9 @@ export interface CreateAuthOptions {
   secret: string;
   baseURL: string;
   enableNextCookies?: boolean;
-  emailPort?: EmailPort;
-  clock?: Clock;
 }
 
 export function createAuth(prisma: PrismaClient, options: CreateAuthOptions) {
-  const emailPort = options.emailPort ?? getEmailPort();
-  const clock = options.clock ?? systemClock;
-
   return betterAuth({
     secret: options.secret,
     baseURL: options.baseURL,
@@ -41,31 +30,8 @@ export function createAuth(prisma: PrismaClient, options: CreateAuthOptions) {
     }),
     emailAndPassword: {
       enabled: true,
-      disableSignUp: false,
+      disableSignUp: true,
       requireEmailVerification: false,
-    },
-    emailVerification: {
-      sendOnSignUp: true,
-      autoSignInAfterVerification: true,
-      sendVerificationEmail: async ({ user, url }) => {
-        await emailPort.send({
-          to: user.email,
-          subject: "[prfcard] Verify your Buyer account email",
-          text: [
-            `Welcome to prfcard, ${user.name}!`,
-            `Click the link below to verify your email address and automatically link any prior guest Orders placed with ${user.email}:`,
-            url,
-          ].join("\n"),
-        });
-      },
-      afterEmailVerification: async (user) => {
-        await convertGuestOrdersForVerifiedBuyer(
-          prisma,
-          clock,
-          user.id,
-          user.email,
-        );
-      },
     },
     session: {
       cookieCache: {
@@ -137,13 +103,6 @@ export function createSellerAuthService(
   clock: Clock = systemClock,
 ): SellerAuthService {
   return new SellerAuthService(createBetterAuthSessionGateway(auth), clock);
-}
-
-export function createBuyerAuthService(
-  auth: AppAuth = getAuth(),
-  clock: Clock = systemClock,
-): BuyerAuthService {
-  return new BuyerAuthService(createBetterAuthSessionGateway(auth), clock);
 }
 
 export interface BootstrapSellerResult {

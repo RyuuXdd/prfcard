@@ -13,10 +13,6 @@ import {
   matchGameServersInQuery,
   type ServerStockMap,
 } from "@/shared/domain/game-server";
-import {
-  activeStockReservationWhere,
-  computeUnreservedGifts,
-} from "@/shared/domain/stock-reservation";
 import type {
   ObjectStoragePort,
   StoredObjectMeta,
@@ -97,7 +93,6 @@ interface PrismaCardWithTagsAndStock {
   cardInstances?: Array<{
     gameServer: PrismaGameServer;
     remainingGifts: number;
-    reservations?: Array<{ id: string }>;
   }>;
 }
 
@@ -105,7 +100,6 @@ function buildServerStock(
   instances?: Array<{
     gameServer: PrismaGameServer;
     remainingGifts: number;
-    reservations?: Array<{ id: string }>;
   }>,
 ): ServerStockMap {
   const stock = createEmptyServerStockMap();
@@ -114,12 +108,7 @@ function buildServerStock(
   }
   for (const instance of instances) {
     const server = fromPrismaGameServer(instance.gameServer);
-    const reservedCount = instance.reservations?.length ?? 0;
-    const unreserved = computeUnreservedGifts(
-      instance.remainingGifts,
-      reservedCount,
-    );
-    stock[server] += unreserved;
+    stock[server] += Math.max(0, instance.remainingGifts);
   }
   return stock;
 }
@@ -148,7 +137,7 @@ function mapCard(row: PrismaCardWithTagsAndStock): ProfileCardRecord {
   };
 }
 
-function buildCardInclude(now: Date) {
+function buildCardInclude() {
   return {
     tags: { include: { tag: true } },
     cardInstances: {
@@ -159,10 +148,6 @@ function buildCardInclude(now: Date) {
       select: {
         gameServer: true,
         remainingGifts: true,
-        reservations: {
-          where: activeStockReservationWhere(now),
-          select: { id: true },
-        },
       },
     },
   };
@@ -345,7 +330,7 @@ export class CatalogService {
             create: tagIds.map((tagId) => ({ tagId })),
           },
         },
-        include: buildCardInclude(now),
+        include: buildCardInclude(),
       });
 
       return mapCard(created);
@@ -405,7 +390,7 @@ export class CatalogService {
             create: tagIds.map((tagId) => ({ tagId })),
           },
         },
-        include: buildCardInclude(this.clock.now()),
+        include: buildCardInclude(),
       });
 
       if (newlyStoredKey && existing.previewImageKey !== newlyStoredKey) {
@@ -439,7 +424,29 @@ export class CatalogService {
         archivedAt: existing.archivedAt ?? now,
         updatedAt: now,
       },
-      include: buildCardInclude(now),
+      include: buildCardInclude(),
+    });
+
+    return mapCard(updated);
+  }
+
+  async restoreProfileCard(id: string): Promise<ProfileCardRecord> {
+    const validId = entityIdSchema.parse(id);
+    const existing = await this.prisma.profileCard.findUnique({
+      where: { id: validId },
+    });
+    if (!existing) {
+      throw new CatalogError("CARD_NOT_FOUND", "Profile Card not found.");
+    }
+
+    const now = this.clock.now();
+    const updated = await this.prisma.profileCard.update({
+      where: { id: validId },
+      data: {
+        archivedAt: null,
+        updatedAt: now,
+      },
+      include: buildCardInclude(),
     });
 
     return mapCard(updated);
@@ -513,8 +520,15 @@ export class CatalogService {
             }
           : {}),
       },
-      include: buildCardInclude(this.clock.now()),
-      orderBy: { createdAt: "desc" },
+      include: buildCardInclude(),
+      orderBy:
+        parsed.sort === "oldest"
+          ? { createdAt: "asc" }
+          : parsed.sort === "price_asc"
+            ? [{ priceUsdCents: "asc" }, { createdAt: "desc" }]
+            : parsed.sort === "price_desc"
+              ? [{ priceUsdCents: "desc" }, { createdAt: "desc" }]
+              : { createdAt: "desc" },
     });
 
     const mapped = rows.map(mapCard);
@@ -538,7 +552,7 @@ export class CatalogService {
         slug: parsedSlug.data,
         archivedAt: null,
       },
-      include: buildCardInclude(this.clock.now()),
+      include: buildCardInclude(),
     });
 
     return row ? mapCard(row) : null;
@@ -549,7 +563,7 @@ export class CatalogService {
   }): Promise<ProfileCardRecord[]> {
     const rows = await this.prisma.profileCard.findMany({
       where: options?.includeArchived ? {} : { archivedAt: null },
-      include: buildCardInclude(this.clock.now()),
+      include: buildCardInclude(),
       orderBy: [{ archivedAt: "asc" }, { createdAt: "desc" }],
     });
 

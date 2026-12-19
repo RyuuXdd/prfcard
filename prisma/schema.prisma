@@ -21,79 +21,6 @@ enum GameServer {
   FOUNDRY
 }
 
-enum SalesChannel {
-  WEBSITE
-  DISCORD
-  OTHER
-}
-
-enum OrderStatus {
-  PENDING_PAYMENT
-  PAID
-  EXPIRED
-  CANCELLED
-  PAYMENT_REVIEW
-  PARTIALLY_FULFILLED
-  COMPLETED
-  PARTIALLY_REFUNDED
-  REFUNDED
-}
-
-enum OrderItemStatus {
-  PENDING_PAYMENT
-  WAITING_FOR_GIFT
-  FRIEND_REQUEST_SENT
-  GIFTED
-  CANCELLED
-  REFUNDED
-}
-
-enum ReservationStatus {
-  ACTIVE
-  SOLD
-  RELEASED
-  EXPIRED
-}
-
-enum PaymentReviewReason {
-  LATE_TRANSFER
-  AMOUNT_MISMATCH
-  STOCK_CONFLICT
-  ORDER_CANCELLED
-}
-
-enum PaymentReconciliationOutcome {
-  PAID_ON_TIME
-  AUTO_RECOVERED
-  PAYMENT_REVIEW
-  UNMATCHED
-}
-
-enum PaymentReviewResolution {
-  APPROVED_PAID
-  ROUTED_TO_REFUND
-}
-
-enum OrderEventType {
-  ORDER_CREATED
-  ORDER_PAID
-  ORDER_PAYMENT_REVIEW
-  ORDER_EXPIRED
-  ORDER_CANCELLED
-  ORDER_REFUNDED
-  RESERVATION_EXTENDED
-  BUYER_IGN_UPDATED
-  ITEM_FRIEND_REQUEST_SENT
-  ITEM_GIFTED
-  ITEM_REFUNDED
-}
-
-enum SellerNotificationType {
-  ORDER_PAID
-  ORDER_PAYMENT_REVIEW
-  BUYER_IGN_UPDATED
-}
-
 model User {
   id            String    @id
   name          String
@@ -105,7 +32,6 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
-  orders        Order[]
 
   @@map("user")
 }
@@ -182,7 +108,6 @@ model ProfileCard {
   updatedAt       DateTime         @updatedAt
   tags            ProfileCardTag[]
   cardInstances   CardInstance[]
-  orderItems      OrderItem[]
 
   @@index([archivedAt])
   @@map("profile_card")
@@ -208,201 +133,26 @@ model HolderAccount {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cardInstances CardInstance[]
-  orderItems    OrderItem[]
 
   @@index([gameServer, archivedAt])
   @@map("holder_account")
 }
 
 model CardInstance {
-  id              String             @id @default(cuid())
+  id              String        @id @default(cuid())
   profileCardId   String
   holderAccountId String
   gameServer      GameServer
   remainingGifts  Int
   lastRefilledAt  DateTime?
   archivedAt      DateTime?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  profileCard     ProfileCard        @relation(fields: [profileCardId], references: [id], onDelete: Cascade)
-  holderAccount   HolderAccount      @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
-  orderItems      OrderItem[]
-  reservations    StockReservation[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  profileCard     ProfileCard   @relation(fields: [profileCardId], references: [id], onDelete: Cascade)
+  holderAccount   HolderAccount @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
 
   @@unique([profileCardId, holderAccountId])
   @@index([profileCardId, gameServer, archivedAt])
   @@index([holderAccountId])
   @@map("card_instance")
-}
-
-model Order {
-  id                           String                   @id @default(cuid())
-  orderCode                    String                   @unique
-  trackingToken                String                   @unique
-  salesChannel                 SalesChannel             @default(WEBSITE)
-  userId                       String?
-  buyerEmail                   String?
-  buyerName                    String?
-  buyerDiscordId               String?
-  notes                        String                   @default("")
-  currency                     String
-  totalAmount                  Int
-  status                       OrderStatus              @default(PENDING_PAYMENT)
-  paymentMethod                String
-  expiresAt                    DateTime
-  paidAt                       DateTime?
-  cancelledAt                  DateTime?
-  expiredAt                    DateTime?
-  paymentReviewReason          PaymentReviewReason?
-  paymentReviewResolution      PaymentReviewResolution?
-  paymentReviewResolutionNotes String?
-  paymentReviewResolvedAt      DateTime?
-  createdAt                    DateTime                 @default(now())
-  updatedAt                    DateTime                 @updatedAt
-  user                         User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  items                        OrderItem[]
-  reservations                 StockReservation[]
-  paymentTransactions          PaymentTransaction[]
-  events                       OrderEvent[]
-  ignHistoryEntries            OrderItemIgnHistory[]
-  refundRecords                RefundRecord[]
-  notifications                SellerNotification[]
-
-  @@index([status, expiresAt])
-  @@index([buyerEmail])
-  @@index([userId])
-  @@map("order")
-}
-
-model OrderItem {
-  id                String            @id @default(cuid())
-  orderId           String
-  profileCardId     String
-  cardInstanceId    String
-  holderAccountId   String
-  gameServer        GameServer
-  cardTitleSnapshot String
-  unitPrice         Int
-  currency          String
-  buyerIgn          String
-  status            OrderItemStatus   @default(PENDING_PAYMENT)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  order             Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  profileCard       ProfileCard       @relation(fields: [profileCardId], references: [id], onDelete: Restrict)
-  cardInstance      CardInstance      @relation(fields: [cardInstanceId], references: [id], onDelete: Restrict)
-  holderAccount     HolderAccount         @relation(fields: [holderAccountId], references: [id], onDelete: Restrict)
-  reservation       StockReservation?
-  ignHistory        OrderItemIgnHistory[]
-  events            OrderEvent[]
-  refundRecords     RefundRecord[]
-
-  @@index([orderId])
-  @@index([cardInstanceId])
-  @@map("order_item")
-}
-
-model StockReservation {
-  id             String            @id @default(cuid())
-  orderId        String
-  orderItemId    String            @unique
-  cardInstanceId String
-  status         ReservationStatus @default(ACTIVE)
-  expiresAt      DateTime
-  releasedAt     DateTime?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  order          Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderItem      OrderItem         @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-  cardInstance   CardInstance      @relation(fields: [cardInstanceId], references: [id], onDelete: Restrict)
-
-  @@index([cardInstanceId, status, expiresAt])
-  @@index([orderId])
-  @@map("stock_reservation")
-}
-
-model PaymentTransaction {
-  id                  String                       @id @default(cuid())
-  uniqueTransactionId String                       @unique
-  orderId             String?
-  matchedOrderCode    String?
-  amountVnd           Int
-  transferContent     String
-  transactionDate     DateTime
-  bankAccountNo       String?
-  outcome             PaymentReconciliationOutcome
-  reviewReason        PaymentReviewReason?
-  rawPayload          Json?
-  receivedAt          DateTime                     @default(now())
-  createdAt           DateTime                     @default(now())
-  order               Order?                       @relation(fields: [orderId], references: [id], onDelete: SetNull)
-
-  @@index([orderId])
-  @@index([receivedAt])
-  @@map("payment_transaction")
-}
-
-model OrderItemIgnHistory {
-  id          String    @id @default(cuid())
-  orderId     String
-  orderItemId String
-  previousIgn String
-  newIgn      String
-  changedAt   DateTime
-  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-
-  @@index([orderItemId, changedAt])
-  @@index([orderId, changedAt])
-  @@map("order_item_ign_history")
-}
-
-model OrderEvent {
-  id          String         @id @default(cuid())
-  orderId     String
-  orderItemId String?
-  eventType   OrderEventType
-  message     String
-  createdAt   DateTime
-  order       Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderItem   OrderItem?     @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
-
-  @@index([orderId, createdAt])
-  @@map("order_event")
-}
-
-model RefundRecord {
-  id                   String     @id @default(cuid())
-  orderId              String
-  orderItemId          String?
-  amount               Int
-  currency             String
-  refundTransactionRef String
-  reason               String     @default("")
-  stockRestored        Boolean
-  restoredCopies       Int        @default(0)
-  createdAt            DateTime
-  order                Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderItem            OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
-
-  @@index([orderId, createdAt])
-  @@index([orderItemId])
-  @@map("refund_record")
-}
-
-model SellerNotification {
-  id        String                 @id @default(cuid())
-  type      SellerNotificationType
-  orderId   String
-  orderCode String
-  title     String
-  message   String
-  isRead    Boolean                @default(false)
-  readAt    DateTime?
-  createdAt DateTime
-  order     Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([isRead, createdAt])
-  @@index([orderId, createdAt])
-  @@map("seller_notification")
 }

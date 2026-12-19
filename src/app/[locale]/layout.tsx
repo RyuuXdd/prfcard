@@ -9,16 +9,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
-import { CartProvider } from "@/components/cart/cart-provider";
 import { SkipLink } from "@/components/layout/skip-link";
 import { Providers } from "@/components/providers";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
 export const metadata: Metadata = {
-  title: "prfcard — Profile Card Storefront",
+  title: "prfcard — Profile Card Showcase",
   description:
-    "Pre-made Profile Cards delivered via In-Game Gift across Asia, Global, Japan, Europe, Korea, and Foundry.",
+    "Browse pre-made Profile Cards across Asia, Global, Japan, Europe, Korea, and Foundry, and contact the Seller directly on Discord.",
 };
 
 export function generateStaticParams() {
@@ -46,10 +45,8 @@ export default async function LocaleLayout({
       <body className="min-h-screen antialiased selection:bg-primary/30 selection:text-foreground">
         <NextIntlClientProvider messages={messages}>
           <Providers>
-            <CartProvider>
-              <SkipLink />
-              {children}
-            </CartProvider>
+            <SkipLink />
+            {children}
           </Providers>
         </NextIntlClientProvider>
       </body>

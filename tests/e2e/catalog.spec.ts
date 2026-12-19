@@ -14,8 +14,8 @@ async function makeSamplePngBuffer(): Promise<Buffer> {
     .toBuffer();
 }
 
-test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
-  test("Seller manages Tags & Profile Cards (create, edit, archive) and Buyer searches, filters, and views dual prices in EN/VI", async ({
+test.describe("Showcase Catalog, Watermarking, Dropdown Filtering & Discord CTA E2E", () => {
+  test("Seller manages Tags & Profile Cards (create, edit, archive, restore) and visitor searches, filters via dropdowns, sorts, and views Discord CTAs in EN/VI", async ({
     page,
   }) => {
     const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
@@ -99,8 +99,9 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
       page.getByTestId(`seller-card-${updatedCardSlug}`),
     ).toBeVisible({ timeout: 15_000 });
 
-    // 5. Buyer browses storefront (EN default), verifies updated dual prices without ≈
+    // 5. Visitor browses showcase (EN default), verifies updated dual prices without ≈
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const gridCard = page.getByTestId(`catalog-card-${updatedCardSlug}`);
     await expect(gridCard).toBeVisible();
     await expect(gridCard.getByTestId("price-usd")).toHaveText("$20");
@@ -123,31 +124,32 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     await expect(viCard.getByTestId("price-vnd")).toHaveText("350,000 VND");
     expect(await viCard.textContent()).not.toContain("≈");
 
-    // Filter by inline Tag (expand collapsed tag list if needed) without scrolling back to top
-    const tagButton = page.getByTestId(`tag-filter-${tagSlug}`);
-    if ((await tagButton.count()) === 0) {
-      await page.getByTestId("tag-filter-toggle-expand").click();
-    }
-    await expect(tagButton).toBeVisible();
-
-    await page.evaluate(() => window.scrollTo(0, 120));
-    const scrollBefore = await page.evaluate(() => window.scrollY);
-    await tagButton.click();
+    // Filter by inline Tag & sort via dropdowns
+    await page.getByTestId("catalog-tag-select").selectOption(tagSlug);
     await expect(page).toHaveURL(new RegExp(`tag=${tagSlug}`));
     await expect(
       page.getByTestId(`catalog-card-${updatedCardSlug}`),
     ).toBeVisible();
-    if (scrollBefore > 0) {
-      const scrollAfter = await page.evaluate(() => window.scrollY);
-      expect(scrollAfter).toBeGreaterThan(0);
-    }
 
-    // Open detail page and verify dual prices + served watermarked WebP image
+    await page.getByTestId("catalog-sort-select").selectOption("price_desc");
+    await expect(page).toHaveURL(/sort=price_desc/);
+
+    // Open detail page and verify dual prices, Discord CTAs, Copy button & watermarked WebP image
     await page.getByTestId(`catalog-card-${updatedCardSlug}`).click();
     await expect(page).toHaveURL(new RegExp(`/cards/${updatedCardSlug}$`));
     await expect(page.getByTestId("price-usd")).toHaveText("$20");
     await expect(page.getByTestId("price-vnd")).toHaveText("350,000 VND");
     expect(await page.locator("main").textContent()).not.toContain("≈");
+
+    await expect(page.getByTestId("copy-card-details-btn")).toBeVisible();
+    await expect(page.getByTestId("detail-discord-contact-link")).toHaveAttribute(
+      "href",
+      "https://discord.com/users/664009119006720020",
+    );
+    await expect(page.getByTestId("detail-discord-gallery-link")).toHaveAttribute(
+      "href",
+      "https://discord.gg/gBqkQa8VV",
+    );
 
     const imgSrc = await page
       .getByTestId("detail-preview-image")
@@ -160,14 +162,24 @@ test.describe("Catalog, Watermarking & Tag Filtering E2E", () => {
     const servedBytes = Buffer.from(await mediaRes.body());
     expect(servedBytes.equals(rawPng)).toBe(false);
 
-    // 6. Seller soft-deletes (archives) the Profile Card
+    // 6. Seller soft-deletes (archives), restores, and archives the Profile Card
     await page.goto("/seller");
+    await page.getByTestId(`archive-card-${updatedCardSlug}`).click();
+    await expect(
+      page.getByTestId(`restore-card-${updatedCardSlug}`),
+    ).toBeVisible();
+
+    await page.getByTestId(`restore-card-${updatedCardSlug}`).click();
+    await expect(
+      page.getByTestId(`archive-card-${updatedCardSlug}`),
+    ).toBeVisible();
+
     await page.getByTestId(`archive-card-${updatedCardSlug}`).click();
     await expect(
       page.getByTestId(`archive-card-${updatedCardSlug}`),
     ).toHaveCount(0);
 
-    // 7. Archived card disappears from public storefront and detail returns 404
+    // 7. Archived card disappears from public showcase and detail returns 404
     await page.goto("/");
     await expect(
       page.getByTestId(`catalog-card-${updatedCardSlug}`),

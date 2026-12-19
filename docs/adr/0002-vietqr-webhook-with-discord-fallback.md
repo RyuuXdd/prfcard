@@ -1,5 +1,7 @@
 # VietQR Webhook Payments with Discord Fallback for International Buyers
 
+> **Status**: Superseded by [ADR-0009](./0009-showcase-scope-reduction.md) (online VietQR checkout and webhooks removed; all inquiries route to Discord).
+
 Automated online checkout supports domestic VietQR bank transfers (VND) verified automatically via webhook, while international buyers arrange alternative payment methods directly with the seller via Discord DM.
 
 Supporting VietQR with webhook verification covers domestic Vietnamese buyers with minimal friction and no manual transfer checking, allowing immediate post-payment disclosure of the `Holder Account` IGN. International payment gateways (such as PayPal) are deliberately excluded from automated checkout to avoid cross-border gateway complexity, fees, and dispute overhead for an individual seller.

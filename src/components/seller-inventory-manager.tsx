@@ -11,7 +11,8 @@ import {
   Server,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/shared/empty-state";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { ProfileCardRecord } from "@/modules/catalog/catalog.service";
 import type {
@@ -59,12 +61,10 @@ export function SellerInventoryManager({
 
   const [error, setError] = React.useState<string | null>(null);
 
-  // Holder Account create form
   const [newServer, setNewServer] = React.useState<GameServer>("Asia");
   const [newIgn, setNewIgn] = React.useState("");
   const [newNotes, setNewNotes] = React.useState("");
 
-  // Holder Account inline edit
   const [editingHolderId, setEditingHolderId] = React.useState<string | null>(
     null,
   );
@@ -72,7 +72,6 @@ export function SellerInventoryManager({
   const [editIgn, setEditIgn] = React.useState("");
   const [editNotes, setEditNotes] = React.useState("");
 
-  // Card Instance upsert form
   const activeCards = React.useMemo(
     () => cards.filter((c) => c.archivedAt === null),
     [cards],
@@ -92,7 +91,6 @@ export function SellerInventoryManager({
     String(MAX_GIFTS_PER_CARD_INSTANCE),
   );
 
-  // Per-instance stock edit state
   const [busyInstanceId, setBusyInstanceId] = React.useState<string | null>(
     null,
   );
@@ -277,10 +275,10 @@ export function SellerInventoryManager({
       {error ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-sm text-foreground"
+          className="flex items-start gap-2.5 rounded-xl border border-destructive/50 bg-destructive/15 px-4 py-3 text-sm text-foreground"
         >
           <AlertCircle
-            className="mt-0.5 h-4 w-4 shrink-0 text-destructive"
+            className="mt-0.5 size-4 shrink-0 text-destructive"
             aria-hidden="true"
           />
           <span>{error}</span>
@@ -299,19 +297,18 @@ export function SellerInventoryManager({
           >
             <div className="space-y-1.5 md:col-span-3">
               <Label htmlFor="holder-server">{t("inventory.serverLabel")}</Label>
-              <select
+              <Select
                 id="holder-server"
                 value={newServer}
                 onChange={(e) => setNewServer(e.target.value as GameServer)}
                 data-testid="holder-server-select"
-                className="flex h-10 w-full rounded-lg border border-border/80 bg-background/80 px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {GAME_SERVERS.map((server) => (
                   <option key={server} value={server}>
                     {server}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="space-y-1.5 md:col-span-4">
@@ -342,18 +339,20 @@ export function SellerInventoryManager({
                 className="w-full"
                 data-testid="add-holder-btn"
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
+                <Plus className="size-4" aria-hidden="true" />
                 <span>{t("inventory.addHolderButton")}</span>
               </Button>
             </div>
           </form>
 
           {holders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t("inventory.emptyHolders")}
-            </p>
+            <EmptyState
+              icon={<Server className="size-7" />}
+              title={t("inventory.holdersTitle")}
+              description={t("inventory.emptyHolders")}
+            />
           ) : (
-            <ul className="divide-y divide-border/50 rounded-xl border border-border/60 bg-background/40">
+            <ul className="divide-y divide-border rounded-xl border border-border bg-muted/25">
               {holders.map((holder) => {
                 const archived = holder.archivedAt !== null;
                 return (
@@ -367,43 +366,44 @@ export function SellerInventoryManager({
                   >
                     {editingHolderId === holder.id ? (
                       <div className="flex flex-1 flex-wrap items-center gap-2">
-                        <select
-                          value={editServer}
-                          onChange={(e) =>
-                            setEditServer(e.target.value as GameServer)
-                          }
-                          aria-label={t("inventory.serverLabel")}
-                          className="h-9 rounded-lg border border-border/80 bg-background/80 px-2.5 text-sm text-foreground"
-                        >
-                          {GAME_SERVERS.map((server) => (
-                            <option key={server} value={server}>
-                              {server}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="w-36">
+                          <Select
+                            value={editServer}
+                            onChange={(e) =>
+                              setEditServer(e.target.value as GameServer)
+                            }
+                            aria-label={t("inventory.serverLabel")}
+                          >
+                            {GAME_SERVERS.map((server) => (
+                              <option key={server} value={server}>
+                                {server}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
                         <Input
                           value={editIgn}
                           onChange={(e) => setEditIgn(e.target.value)}
                           aria-label={t("inventory.ignLabel")}
-                          className="h-9 max-w-[180px]"
+                          className="max-w-[180px]"
                         />
                         <Input
                           value={editNotes}
                           onChange={(e) => setEditNotes(e.target.value)}
                           aria-label={t("inventory.notesLabel")}
-                          className="h-9 max-w-[200px]"
+                          className="max-w-[200px]"
                         />
                         <Button
                           type="button"
-                          size="sm"
+                          size="default"
                           onClick={() => handleUpdateHolder(holder.id)}
                         >
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Check className="size-4" aria-hidden="true" />
                           <span>{t("inventory.saveHolderButton")}</span>
                         </Button>
                         <Button
                           type="button"
-                          size="sm"
+                          size="default"
                           variant="ghost"
                           onClick={() => setEditingHolderId(null)}
                         >
@@ -413,10 +413,12 @@ export function SellerInventoryManager({
                     ) : (
                       <>
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <Badge variant="default">
-                            <Server className="h-3 w-3" aria-hidden="true" />
-                            <span>{holder.gameServer}</span>
-                          </Badge>
+                          <StatusBadge
+                            tone="primary"
+                            icon={<Server className="size-3" />}
+                          >
+                            {holder.gameServer}
+                          </StatusBadge>
                           <span className="font-semibold text-foreground">
                             {holder.inGameName}
                           </span>
@@ -426,9 +428,9 @@ export function SellerInventoryManager({
                             </span>
                           ) : null}
                           {archived ? (
-                            <Badge variant="outline">
+                            <StatusBadge tone="neutral">
                               {t("cards.statusArchived")}
-                            </Badge>
+                            </StatusBadge>
                           ) : null}
                         </div>
 
@@ -446,7 +448,7 @@ export function SellerInventoryManager({
                               }}
                             >
                               <Pencil
-                                className="h-3.5 w-3.5"
+                                className="size-3.5"
                                 aria-hidden="true"
                               />
                               <span>{t("inventory.editButton")}</span>
@@ -459,7 +461,7 @@ export function SellerInventoryManager({
                               onClick={() => handleArchiveHolder(holder.id)}
                             >
                               <Archive
-                                className="h-3.5 w-3.5"
+                                className="size-3.5"
                                 aria-hidden="true"
                               />
                               <span>{t("inventory.archiveButton")}</span>
@@ -488,38 +490,36 @@ export function SellerInventoryManager({
           >
             <div className="space-y-1.5 md:col-span-4">
               <Label htmlFor="instance-card">{t("inventory.cardLabel")}</Label>
-              <select
+              <Select
                 id="instance-card"
                 value={selectedCardId}
                 onChange={(e) => setSelectedCardId(e.target.value)}
                 data-testid="instance-card-select"
-                className="flex h-10 w-full rounded-lg border border-border/80 bg-background/80 px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {activeCards.map((card) => (
                   <option key={card.id} value={card.id}>
                     {card.title}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="space-y-1.5 md:col-span-4">
               <Label htmlFor="instance-holder">
                 {t("inventory.holderLabel")}
               </Label>
-              <select
+              <Select
                 id="instance-holder"
                 value={selectedHolderId}
                 onChange={(e) => setSelectedHolderId(e.target.value)}
                 data-testid="instance-holder-select"
-                className="flex h-10 w-full rounded-lg border border-border/80 bg-background/80 px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {activeHolders.map((holder) => (
                   <option key={holder.id} value={holder.id}>
                     [{holder.gameServer}] {holder.inGameName}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="space-y-1.5 md:col-span-2">
@@ -551,11 +551,13 @@ export function SellerInventoryManager({
           </form>
 
           {instances.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t("inventory.emptyInstances")}
-            </p>
+            <EmptyState
+              icon={<RefreshCw className="size-7" />}
+              title={t("inventory.instancesTitle")}
+              description={t("inventory.emptyInstances")}
+            />
           ) : (
-            <ul className="divide-y divide-border/50 rounded-xl border border-border/60 bg-background/40">
+            <ul className="divide-y divide-border rounded-xl border border-border bg-muted/25">
               {instances.map((inst) => (
                 <li
                   key={inst.id}
@@ -567,7 +569,9 @@ export function SellerInventoryManager({
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="default">{inst.gameServer}</Badge>
+                      <StatusBadge tone="primary">
+                        {inst.gameServer}
+                      </StatusBadge>
                       <span className="font-semibold text-foreground">
                         {inst.profileCardTitle}
                       </span>
@@ -575,9 +579,9 @@ export function SellerInventoryManager({
                         @ {inst.holderInGameName}
                       </span>
                       {inst.holderArchived ? (
-                        <Badge variant="outline">
+                        <StatusBadge tone="neutral">
                           {t("cards.statusArchived")}
-                        </Badge>
+                        </StatusBadge>
                       ) : null}
                     </div>
                   </div>
@@ -597,11 +601,11 @@ export function SellerInventoryManager({
                           }))
                         }
                         data-testid={`instance-stock-input-${inst.holderInGameName}`}
-                        className="h-9 w-20"
+                        className="w-20 tabular-nums"
                       />
                       <Button
                         type="button"
-                        size="sm"
+                        size="default"
                         variant="outline"
                         disabled={busyInstanceId === inst.id}
                         data-testid={`instance-update-btn-${inst.holderInGameName}`}
@@ -611,13 +615,13 @@ export function SellerInventoryManager({
                       </Button>
                       <Button
                         type="button"
-                        size="sm"
+                        size="default"
                         disabled={busyInstanceId === inst.id}
                         data-testid={`instance-refill-btn-${inst.holderInGameName}`}
                         onClick={() => handleRefill(inst.id)}
                       >
                         <RefreshCw
-                          className="h-3.5 w-3.5"
+                          className="size-4"
                           aria-hidden="true"
                         />
                         <span>{t("inventory.refillButton")}</span>

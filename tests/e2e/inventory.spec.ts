@@ -131,6 +131,7 @@ test.describe("Inventory: Holder Accounts, Card Instances, Refills & Server Stoc
 
     // 5. Buyer sees server badges directly on multi-card grid (Asia=5, Foundry=1) and ZERO Holder IGNs leaked
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const gridCard = page.getByTestId(`catalog-card-${cardSlug}`);
     await expect(gridCard).toBeVisible();
     await expect(
@@ -145,24 +146,26 @@ test.describe("Inventory: Holder Accounts, Card Instances, Refills & Server Stoc
     expect(pageHtml).not.toContain(asiaHolder2);
     expect(pageHtml).not.toContain(foundryHolder);
 
-    // Filter by Game Server (Foundry + Tag shows card; Global hides card)
-    await page.getByTestId("server-filter-foundry").click();
+    // Filter by Game Server dropdown (Foundry + Tag shows card; Global hides card)
+    await page.getByTestId("catalog-server-select").selectOption("Foundry");
     await expect(page).toHaveURL(/server=Foundry/);
-    await page.getByTestId(`tag-filter-${tagSlug}`).click();
+    await page.getByTestId("catalog-tag-select").selectOption(tagSlug);
     await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toBeVisible();
 
-    await page.getByTestId("server-filter-global").click();
+    await page.getByTestId("catalog-server-select").selectOption("Global");
     await expect(page).toHaveURL(/server=Global/);
     await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toHaveCount(0);
 
     // Search bar server query ("Foundry") finds card whose title does not contain "Foundry"
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.getByTestId("catalog-search-input").fill("Foundry");
     await page.getByTestId("catalog-search-btn").click();
     await expect(page.getByTestId(`catalog-card-${cardSlug}`)).toBeVisible();
 
     // 6. Open detail page: all 6 servers shown, only Asia & Foundry enabled
     await page.goto(`/cards/${cardSlug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByTestId("detail-server-asia")).toBeEnabled();
     await expect(page.getByTestId("detail-server-foundry")).toBeEnabled();
     await expect(page.getByTestId("detail-server-global")).toBeDisabled();
@@ -197,6 +200,7 @@ test.describe("Inventory: Holder Accounts, Card Instances, Refills & Server Stoc
 
     // Verify live storefront reflects Asia=6 and Foundry disabled
     await page.goto(`/cards/${cardSlug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByTestId("detail-server-asia")).toContainText("6");
     await expect(page.getByTestId("detail-server-foundry")).toBeDisabled();
 

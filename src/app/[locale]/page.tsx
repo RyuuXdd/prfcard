@@ -12,7 +12,10 @@ import {
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
-import { catalogQuerySchema } from "@/modules/catalog/catalog.schemas";
+import {
+  catalogQuerySchema,
+  type CatalogSort,
+} from "@/modules/catalog/catalog.schemas";
 import {
   getPublicDiscordContactUrl,
   getPublicDiscordGalleryUrl,
@@ -25,7 +28,12 @@ export default async function StorefrontHomePage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ q?: string; tag?: string; server?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    tag?: string;
+    server?: string;
+    sort?: string;
+  }>;
 }) {
   const { locale } = await params;
   const resolvedSearch = await searchParams;
@@ -43,15 +51,26 @@ export default async function StorefrontHomePage({
     typeof resolvedSearch.server === "string"
       ? resolvedSearch.server.trim().slice(0, 20)
       : "";
+  const rawSort =
+    typeof resolvedSearch.sort === "string"
+      ? resolvedSearch.sort.trim().slice(0, 20)
+      : "";
+
   const parsedQuery = catalogQuerySchema.safeParse({
     q: rawQ,
     tagSlug: rawTag,
     server: rawServer,
+    sort: rawSort,
   });
-  const invalidServerFilter = rawServer.length > 0 && !parsedQuery.success;
+  const invalidServerFilter =
+    rawServer.length > 0 &&
+    !catalogQuerySchema.shape.server.safeParse(rawServer).success;
   const q = parsedQuery.success ? (parsedQuery.data.q ?? "") : rawQ;
   const tagSlug = parsedQuery.success ? (parsedQuery.data.tagSlug ?? "") : "";
   const server = parsedQuery.success ? (parsedQuery.data.server ?? "") : "";
+  const sort: CatalogSort = parsedQuery.success
+    ? parsedQuery.data.sort
+    : "newest";
 
   const catalog = createCatalogService();
   const [cards, tags] = await Promise.all([
@@ -61,6 +80,7 @@ export default async function StorefrontHomePage({
           q,
           tagSlug,
           server: server || undefined,
+          sort,
         }),
     catalog.listTags(),
   ]);
@@ -82,6 +102,7 @@ export default async function StorefrontHomePage({
         initialQuery={q}
         initialTagSlug={tagSlug}
         initialServer={server}
+        initialSort={sort}
       />
 
       <Card className="border-highlight/35">
@@ -98,8 +119,9 @@ export default async function StorefrontHomePage({
             target="_blank"
             rel="noopener noreferrer"
             data-testid="discord-contact-link"
-            className={cn(buttonVariants({ variant: "secondary" }))}
+            className={cn(buttonVariants({ variant: "default" }))}
           >
+            <MessageSquare className="size-4" aria-hidden="true" />
             <span>{t("discordCta")}</span>
             <ExternalLink className="size-4" aria-hidden="true" />
           </a>

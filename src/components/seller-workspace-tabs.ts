@@ -1,12 +1,4 @@
-export const SELLER_WORKSPACE_TABS = [
-  "cards",
-  "inventory",
-  "orders",
-  "paymentReview",
-  "notifications",
-  "revenue",
-  "tags",
-] as const;
+export const SELLER_WORKSPACE_TABS = ["cards", "inventory", "tags"] as const;
 
 export type SellerWorkspaceTab = (typeof SELLER_WORKSPACE_TABS)[number];
 

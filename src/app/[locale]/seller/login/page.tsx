@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 import { ArrowLeft, Shield } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { PageShell } from "@/components/layout/page-shell";
 import { SellerLoginForm } from "@/components/seller-login-form";
-import { StorefrontHeader } from "@/components/storefront-header";
 import {
   Card,
   CardContent,
@@ -35,33 +35,29 @@ export default async function SellerLoginPage({
   const t = await getTranslations("seller");
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.18),_transparent_55%)]">
-      <StorefrontHeader />
+    <PageShell maxWidth="md" showFooter={false} mainClassName="py-12">
+      <Card>
+        <CardHeader>
+          <div className="mb-2 flex size-11 items-center justify-center rounded-xl border border-highlight/30 bg-highlight/15 text-highlight">
+            <Shield className="size-5" aria-hidden="true" />
+          </div>
+          <CardTitle>{t("loginTitle")}</CardTitle>
+          <CardDescription>{t("loginSubtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SellerLoginForm />
 
-      <main className="mx-auto flex max-w-md flex-col gap-6 px-4 py-14 sm:px-6">
-        <Card>
-          <CardHeader>
-            <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/20 text-secondary">
-              <Shield className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <CardTitle>{t("loginTitle")}</CardTitle>
-            <CardDescription>{t("loginSubtitle")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <SellerLoginForm />
-
-            <div className="pt-2 text-center">
-              <Link
-                href="/"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t("backToStorefront")}</span>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          <div className="pt-2 text-center">
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <span>{t("backToStorefront")}</span>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </PageShell>
   );
 }

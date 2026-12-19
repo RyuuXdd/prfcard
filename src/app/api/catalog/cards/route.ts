@@ -9,6 +9,7 @@ export async function GET(request: Request) {
       q: searchParams.get("q") ?? undefined,
       tagSlug: searchParams.get("tag") ?? undefined,
       server: searchParams.get("server") ?? undefined,
+      sort: searchParams.get("sort") ?? undefined,
     });
     return NextResponse.json({ cards });
   } catch (error) {

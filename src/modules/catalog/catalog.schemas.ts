@@ -77,14 +77,25 @@ export const createProfileCardSchema = z.object({
     .max(10_000_000),
   priceVnd: z
     .number()
-    .int("VietQR VND price must be a whole number")
-    .positive("VietQR VND price must be greater than 0")
+    .int("VND price must be a whole number")
+    .positive("VND price must be greater than 0")
     .max(500_000_000),
   tagIds: z.array(entityIdSchema).max(20).optional().default([]),
   newTagNames: trimmedTagNameArray,
 });
 
 export const updateProfileCardSchema = createProfileCardSchema;
+
+export const CATALOG_SORT_OPTIONS = [
+  "newest",
+  "oldest",
+  "price_asc",
+  "price_desc",
+] as const;
+
+export type CatalogSort = (typeof CATALOG_SORT_OPTIONS)[number];
+
+export const catalogSortSchema = z.enum(CATALOG_SORT_OPTIONS);
 
 export const catalogQuerySchema = z.object({
   q: z
@@ -105,6 +116,13 @@ export const catalogQuerySchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined))
     .pipe(gameServerSchema.optional()),
+  sort: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v.toLowerCase() : undefined))
+    .pipe(catalogSortSchema.optional())
+    .transform((v): CatalogSort => v ?? "newest"),
 });
 
 export type CreateTagInput = z.input<typeof createTagSchema>;
@@ -131,26 +149,4 @@ export function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 0,
   }).format(amount)} VND`;
-}
-
-const ZERO_DECIMAL_CURRENCIES = new Set(["VND", "JPY", "KRW"]);
-
-export function isZeroDecimalCurrency(currency: string): boolean {
-  return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase());
-}
-
-export function formatCurrencyAmount(amount: number, currency: string): string {
-  const code = currency.trim().toUpperCase();
-  if (code === "VND") {
-    return formatVnd(amount);
-  }
-  if (code === "USD") {
-    return formatUsdCents(amount);
-  }
-  if (isZeroDecimalCurrency(code)) {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(amount)} ${code}`;
-  }
-  const major = amount / 100;
-  const formatted = amount % 100 === 0 ? major.toFixed(0) : major.toFixed(2);
-  return `${formatted} ${code}`;
 }

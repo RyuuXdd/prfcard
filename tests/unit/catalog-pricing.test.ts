@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  catalogQuerySchema,
   createProfileCardSchema,
   createTagSchema,
   formatUsdCents,
@@ -8,7 +9,7 @@ import {
   slugify,
 } from "@/modules/catalog/catalog.schemas";
 
-describe("Catalog pricing, slugify, and Zod validation", () => {
+describe("Catalog pricing, slugify, sorting, and Zod validation", () => {
   it("formats independent USD and VND prices clearly without approximate symbols", () => {
     expect(formatUsdCents(1500)).toBe("$15");
     expect(formatUsdCents(1550)).toBe("$15.50");
@@ -30,6 +31,35 @@ describe("Catalog pricing, slugify, and Zod validation", () => {
   it("normalizes Vietnamese and Latin text into clean URL slugs", () => {
     expect(slugify("Thiết Kế Đặc Biệt #1")).toBe("thiet-ke-dac-biet-1");
     expect(slugify("  Moonlight  Hero  ")).toBe("moonlight-hero");
+  });
+
+  it("validates catalog query filters and sort options strictly", () => {
+    expect(catalogQuerySchema.parse({})).toEqual({
+      q: undefined,
+      tagSlug: undefined,
+      server: undefined,
+      sort: "newest",
+    });
+
+    expect(
+      catalogQuerySchema.parse({
+        q: "  Luna  ",
+        tagSlug: "  Moonlight ",
+        server: "asia",
+        sort: "PRICE_ASC",
+      }),
+    ).toEqual({
+      q: "Luna",
+      tagSlug: "moonlight",
+      server: "Asia",
+      sort: "price_asc",
+    });
+
+    expect(catalogQuerySchema.parse({ sort: "oldest" }).sort).toBe("oldest");
+    expect(catalogQuerySchema.parse({ sort: "price_desc" }).sort).toBe(
+      "price_desc",
+    );
+    expect(() => catalogQuerySchema.parse({ sort: "random" })).toThrow();
   });
 
   it("validates Tag and Profile Card creation payloads strictly", () => {

@@ -9,19 +9,17 @@ import {
 } from "@/shared/env/env";
 
 describe("Environment validation", () => {
-  it("accepts a complete valid server environment and exposes public Discord defaults", () => {
+  it("accepts a complete valid server environment and exposes public Discord defaults safely", () => {
     const env = parseServerEnv({
       DATABASE_URL: "postgresql://prfcard:prfcard@localhost:5432/prfcard",
       BETTER_AUTH_SECRET: "a-very-secure-secret-at-least-32-chars",
       BETTER_AUTH_URL: "http://localhost:3000",
       NEXT_PUBLIC_DISCORD_CONTACT_URL: "https://discord.com/users/123456",
       NEXT_PUBLIC_DISCORD_GALLERY_URL: "https://discord.gg/customgallery",
-      DISCORD_WEBHOOK_URL: "",
     });
 
     expect(env.DATABASE_URL).toContain("postgresql://");
     expect(env.BETTER_AUTH_URL).toBe("http://localhost:3000");
-    expect(env.DISCORD_WEBHOOK_URL).toBeUndefined();
 
     expect(getPublicDiscordContactUrl({})).toBe(DEFAULT_DISCORD_CONTACT_URL);
     expect(getPublicDiscordGalleryUrl({})).toBe(DEFAULT_DISCORD_GALLERY_URL);
@@ -30,6 +28,18 @@ describe("Environment validation", () => {
         NEXT_PUBLIC_DISCORD_GALLERY_URL: "https://discord.gg/customgallery",
       }),
     ).toBe("https://discord.gg/customgallery");
+
+    // Reject non-HTTP(S) schemes such as javascript: URLs
+    expect(
+      getPublicDiscordContactUrl({
+        NEXT_PUBLIC_DISCORD_CONTACT_URL: "javascript:alert(1)",
+      }),
+    ).toBe(DEFAULT_DISCORD_CONTACT_URL);
+    expect(
+      getPublicDiscordGalleryUrl({
+        NEXT_PUBLIC_DISCORD_GALLERY_URL: "javascript:alert(1)",
+      }),
+    ).toBe(DEFAULT_DISCORD_GALLERY_URL);
   });
 
   it("rejects short BETTER_AUTH_SECRET", () => {

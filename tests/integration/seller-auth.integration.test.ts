@@ -72,7 +72,7 @@ describe("Seller authentication & database-backed sessions (real PostgreSQL)", (
     expect(await db.prisma.user.count()).toBe(1);
   });
 
-  it("forces public sign-up accounts to BUYER role and prevents Seller privilege escalation", async () => {
+  it("rejects public sign-up attempts completely (disableSignUp: true)", async () => {
     const response = await auth.handler(
       new Request(`${TEST_BASE_URL}/api/auth/sign-up/email`, {
         method: "POST",
@@ -86,20 +86,8 @@ describe("Seller authentication & database-backed sessions (real PostgreSQL)", (
       }),
     );
 
-    expect(response.status).toBe(200);
-    const created = await db.prisma.user.findUniqueOrThrow({
-      where: { email: "attacker@example.com" },
-    });
-    expect(created.role).toBe("BUYER");
-    expect(created.emailVerified).toBe(false);
-
-    const cookieHeader = extractCookieHeader(response);
-    const sellerAuth = createSellerAuthService(auth, new FakeClock(new Date()));
-    await expect(
-      sellerAuth.requireSeller(new Headers({ cookie: cookieHeader })),
-    ).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(await db.prisma.user.count()).toBe(0);
   });
 
   it("authenticates Seller via HTTP auth seam, persists DB session, enforces protected access, and revokes on sign-out", async () => {

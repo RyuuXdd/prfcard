@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Walking skeleton: storefront shell & Seller auth", () => {
-  test("defaults to English even with Vietnamese Accept-Language, toggles EN/VI, omits game title & PayPal, and shows Discord contact + Gallery links", async ({
+test.describe("Walking skeleton: showcase shell & Seller auth", () => {
+  test("defaults to English even with Vietnamese Accept-Language, toggles EN/VI, omits e-commerce links, and exposes Discord contact + Gallery links", async ({
     browser,
   }) => {
     const context = await browser.newContext({ locale: "vi-VN" });
@@ -15,6 +15,10 @@ test.describe("Walking skeleton: storefront shell & Seller auth", () => {
         name: /Profile Card Catalog/i,
       }),
     ).toBeVisible();
+
+    await expect(page.getByTestId("header-cart-link")).toHaveCount(0);
+    await expect(page.getByTestId("header-track-order-link")).toHaveCount(0);
+    await expect(page.getByTestId("header-account-link")).toHaveCount(0);
 
     const contactLink = page.getByTestId("discord-contact-link");
     const galleryLink = page.getByTestId("discord-gallery-link");
@@ -32,6 +36,7 @@ test.describe("Walking skeleton: storefront shell & Seller auth", () => {
     const enText = await page.locator("body").innerText();
     expect(enText).not.toMatch(/Epic Seven/i);
     expect(enText).not.toMatch(/PayPal/i);
+    expect(enText).not.toMatch(/VietQR/i);
     expect(enText).toContain("Wise, SWIFT Transfer");
 
     await page.getByTestId("locale-switch-vi").click();
@@ -46,6 +51,7 @@ test.describe("Walking skeleton: storefront shell & Seller auth", () => {
     const viText = await page.locator("body").innerText();
     expect(viText).not.toMatch(/Epic Seven/i);
     expect(viText).not.toMatch(/PayPal/i);
+    expect(viText).not.toMatch(/VietQR/i);
     expect(viText).toContain("Wise, SWIFT Transfer");
 
     await page.getByTestId("locale-switch-en").click();
@@ -57,10 +63,18 @@ test.describe("Walking skeleton: storefront shell & Seller auth", () => {
       }),
     ).toBeVisible();
 
+    // Discontinued e-commerce endpoints return 404
+    const cartRes = await page.request.get("/cart");
+    expect(cartRes.status()).toBe(404);
+    const webhookRes = await page.request.post("/api/webhooks/vietqr", {
+      data: {},
+    });
+    expect(webhookRes.status()).toBe(404);
+
     await context.close();
   });
 
-  test("blocks unauthenticated Seller backoffice access, redirects authenticated Seller from login, and supports sign-in & sign-out", async ({
+  test("blocks unauthenticated Seller backoffice access, rejects public sign-up, and supports Seller sign-in & sign-out", async ({
     page,
   }) => {
     const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
@@ -71,6 +85,15 @@ test.describe("Walking skeleton: storefront shell & Seller auth", () => {
       password,
       "SELLER_BOOTSTRAP_PASSWORD must be set for E2E",
     ).toBeTruthy();
+
+    const signUpRes = await page.request.post("/api/auth/sign-up/email", {
+      data: {
+        email: `blocked-${Date.now()}@example.com`,
+        password: "BlockedPassword123!",
+        name: "Blocked Visitor",
+      },
+    });
+    expect(signUpRes.status()).toBeGreaterThanOrEqual(400);
 
     await page.goto("/seller");
     await expect(page).toHaveURL(/\/seller\/login$/);

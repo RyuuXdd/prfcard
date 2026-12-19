@@ -152,6 +152,13 @@ describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermar
     });
     expect(sellerAll).toHaveLength(1);
     expect(sellerAll[0]?.archivedAt).not.toBeNull();
+
+    // Restore makes the card visible publicly again
+    clock.advanceByMs(60_000);
+    const restored = await service.restoreProfileCard(created.id);
+    expect(restored.archivedAt).toBeNull();
+    expect(await service.listPublicProfileCards({})).toHaveLength(1);
+    expect(await service.getPublicProfileCardBySlug(restored.slug)).not.toBeNull();
   });
 
   it("filters public Profile Cards by Tag and safe search query without SQL injection", async () => {
@@ -195,9 +202,83 @@ describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermar
     expect(await db.prisma.profileCard.count()).toBe(2);
   });
 
-  it("throws NOT_FOUND when archiving or updating a nonexistent Profile Card", async () => {
+  it("sorts public Profile Cards by newest, oldest, price_asc, and price_desc", async () => {
+    const img = await makePng(20, 40, 60);
+    await service.createProfileCard(
+      {
+        title: "Card A Mid",
+        description: "",
+        priceUsdCents: 1500,
+        priceVnd: 250000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      img,
+    );
+    clock.advanceByMs(60_000);
+    await service.createProfileCard(
+      {
+        title: "Card B Cheap",
+        description: "",
+        priceUsdCents: 1000,
+        priceVnd: 180000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      img,
+    );
+    clock.advanceByMs(60_000);
+    await service.createProfileCard(
+      {
+        title: "Card C Expensive",
+        description: "",
+        priceUsdCents: 2500,
+        priceVnd: 450000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      img,
+    );
+
+    const newest = await service.listPublicProfileCards({ sort: "newest" });
+    expect(newest.map((c) => c.title)).toEqual([
+      "Card C Expensive",
+      "Card B Cheap",
+      "Card A Mid",
+    ]);
+
+    const oldest = await service.listPublicProfileCards({ sort: "oldest" });
+    expect(oldest.map((c) => c.title)).toEqual([
+      "Card A Mid",
+      "Card B Cheap",
+      "Card C Expensive",
+    ]);
+
+    const priceAsc = await service.listPublicProfileCards({
+      sort: "price_asc",
+    });
+    expect(priceAsc.map((c) => c.title)).toEqual([
+      "Card B Cheap",
+      "Card A Mid",
+      "Card C Expensive",
+    ]);
+
+    const priceDesc = await service.listPublicProfileCards({
+      sort: "price_desc",
+    });
+    expect(priceDesc.map((c) => c.title)).toEqual([
+      "Card C Expensive",
+      "Card A Mid",
+      "Card B Cheap",
+    ]);
+  });
+
+  it("throws NOT_FOUND when archiving, restoring, or updating a nonexistent Profile Card", async () => {
     await expect(
       service.archiveProfileCard("nonexistent-id"),
+    ).rejects.toBeInstanceOf(CatalogError);
+    await expect(
+      service.restoreProfileCard("nonexistent-id"),
     ).rejects.toBeInstanceOf(CatalogError);
   });
 });
