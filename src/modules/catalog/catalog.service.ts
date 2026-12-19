@@ -84,6 +84,7 @@ export interface ProfileCardRecord {
   priceVnd: number;
   previewImageKey: string;
   previewImageUrl: string;
+  originalImageUrl?: string | null;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -102,6 +103,7 @@ interface PrismaCardWithTagsAndStock {
   priceVnd: number;
   previewImageKey: string;
   previewImageUrl: string;
+  originalImageKey?: string | null;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -168,6 +170,9 @@ function mapCard(
   };
 
   if (options.includeSellerInstances) {
+    base.originalImageUrl = row.originalImageKey
+      ? `/api/seller/cards/${row.id}/original-image?v=${row.updatedAt.getTime()}`
+      : null;
     base.instances = (row.cardInstances ?? [])
       .map((instance) => ({
         id: instance.id,
@@ -314,6 +319,18 @@ export class CatalogService {
       key,
       body: watermarked.buffer,
       contentType: watermarked.contentType,
+    });
+  }
+
+  private async storePrivateOriginal(
+    imageBuffer: Buffer,
+  ): Promise<StoredObjectMeta> {
+    const prepared = await this.watermarker.preparePrivateOriginal(imageBuffer);
+    const key = `originals/${randomUUID()}.${prepared.extension}`;
+    return this.storage.put({
+      key,
+      body: prepared.buffer,
+      contentType: prepared.contentType,
     });
   }
 
@@ -542,9 +559,22 @@ export class CatalogService {
   async createProfileCard(
     input: CreateProfileCardInput,
     previewImageBuffer: Buffer,
+    originalImageBuffer?: Buffer,
   ): Promise<ProfileCardRecord> {
     const parsed = createProfileCardSchema.parse(input);
-    const stored = await this.watermarkAndStorePreview(previewImageBuffer);
+    const storedPreview = await this.watermarkAndStorePreview(previewImageBuffer);
+    const rawOriginal =
+      originalImageBuffer && originalImageBuffer.byteLength > 0
+        ? originalImageBuffer
+        : previewImageBuffer;
+
+    let storedOriginal: StoredObjectMeta;
+    try {
+      storedOriginal = await this.storePrivateOriginal(rawOriginal);
+    } catch (error) {
+      await this.storage.delete(storedPreview.key).catch(() => undefined);
+      throw error;
+    }
 
     try {
       const now = this.clock.now();
@@ -567,8 +597,9 @@ export class CatalogService {
             description: parsed.description,
             priceUsdCents: parsed.priceUsdCents,
             priceVnd: parsed.priceVnd,
-            previewImageKey: stored.key,
-            previewImageUrl: stored.publicUrl,
+            previewImageKey: storedPreview.key,
+            previewImageUrl: storedPreview.publicUrl,
+            originalImageKey: storedOriginal.key,
             createdAt: now,
             updatedAt: now,
             tags: {
@@ -590,7 +621,8 @@ export class CatalogService {
 
       return mapCard(created, { includeSellerInstances: true });
     } catch (error) {
-      await this.storage.delete(stored.key).catch(() => undefined);
+      await this.storage.delete(storedPreview.key).catch(() => undefined);
+      await this.storage.delete(storedOriginal.key).catch(() => undefined);
       throw error;
     }
   }
@@ -599,6 +631,7 @@ export class CatalogService {
     id: string,
     input: UpdateProfileCardInput,
     replacementImageBuffer?: Buffer,
+    replacementOriginalImageBuffer?: Buffer,
   ): Promise<ProfileCardRecord> {
     const validId = entityIdSchema.parse(id);
     const parsed = updateProfileCardSchema.parse(input);
@@ -611,7 +644,10 @@ export class CatalogService {
 
     let nextImageKey = existing.previewImageKey;
     let nextImageUrl = existing.previewImageUrl;
-    let newlyStoredKey: string | null = null;
+    let newlyStoredPreviewKey: string | null = null;
+
+    let nextOriginalKey = existing.originalImageKey;
+    let newlyStoredOriginalKey: string | null = null;
 
     if (replacementImageBuffer && replacementImageBuffer.byteLength > 0) {
       const stored = await this.watermarkAndStorePreview(
@@ -619,7 +655,27 @@ export class CatalogService {
       );
       nextImageKey = stored.key;
       nextImageUrl = stored.publicUrl;
-      newlyStoredKey = stored.key;
+      newlyStoredPreviewKey = stored.key;
+    }
+
+    if (
+      replacementOriginalImageBuffer &&
+      replacementOriginalImageBuffer.byteLength > 0
+    ) {
+      try {
+        const storedOriginal = await this.storePrivateOriginal(
+          replacementOriginalImageBuffer,
+        );
+        nextOriginalKey = storedOriginal.key;
+        newlyStoredOriginalKey = storedOriginal.key;
+      } catch (error) {
+        if (newlyStoredPreviewKey) {
+          await this.storage
+            .delete(newlyStoredPreviewKey)
+            .catch(() => undefined);
+        }
+        throw error;
+      }
     }
 
     try {
@@ -640,6 +696,7 @@ export class CatalogService {
             priceVnd: parsed.priceVnd,
             previewImageKey: nextImageKey,
             previewImageUrl: nextImageUrl,
+            originalImageKey: nextOriginalKey,
             updatedAt: now,
             tags: {
               deleteMany: {},
@@ -658,19 +715,58 @@ export class CatalogService {
         });
       });
 
-      if (newlyStoredKey && existing.previewImageKey !== newlyStoredKey) {
+      if (
+        newlyStoredPreviewKey &&
+        existing.previewImageKey !== newlyStoredPreviewKey
+      ) {
         await this.storage
           .delete(existing.previewImageKey)
           .catch(() => undefined);
       }
 
+      if (
+        newlyStoredOriginalKey &&
+        existing.originalImageKey &&
+        existing.originalImageKey !== newlyStoredOriginalKey
+      ) {
+        await this.storage
+          .delete(existing.originalImageKey)
+          .catch(() => undefined);
+      }
+
       return mapCard(updated, { includeSellerInstances: true });
     } catch (error) {
-      if (newlyStoredKey) {
-        await this.storage.delete(newlyStoredKey).catch(() => undefined);
+      if (newlyStoredPreviewKey) {
+        await this.storage.delete(newlyStoredPreviewKey).catch(() => undefined);
+      }
+      if (newlyStoredOriginalKey) {
+        await this.storage
+          .delete(newlyStoredOriginalKey)
+          .catch(() => undefined);
       }
       throw error;
     }
+  }
+
+  async getSellerCardOriginalImage(
+    id: string,
+  ): Promise<{ body: Buffer; contentType: string } | null> {
+    const validId = entityIdSchema.parse(id);
+    const existing = await this.prisma.profileCard.findUnique({
+      where: { id: validId },
+      select: { originalImageKey: true },
+    });
+    if (!existing || !existing.originalImageKey) {
+      return null;
+    }
+    const stored = await this.storage.get(existing.originalImageKey);
+    if (!stored) {
+      return null;
+    }
+    return {
+      body: stored.body,
+      contentType: stored.contentType,
+    };
   }
 
   async archiveProfileCard(id: string): Promise<ProfileCardRecord> {
@@ -726,6 +822,7 @@ export class CatalogService {
       select: {
         id: true,
         previewImageKey: true,
+        originalImageKey: true,
         cardInstances: {
           select: { holderAccountId: true },
         },
@@ -758,6 +855,11 @@ export class CatalogService {
     );
 
     await this.storage.delete(existing.previewImageKey).catch(() => undefined);
+    if (existing.originalImageKey) {
+      await this.storage
+        .delete(existing.originalImageKey)
+        .catch(() => undefined);
+    }
 
     return { deletedId: validId, removedHolderAccountIds };
   }

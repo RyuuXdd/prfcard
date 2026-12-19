@@ -38,6 +38,12 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
 
     const contactLink = page.getByTestId("discord-contact-link");
     const galleryLink = page.getByTestId("discord-gallery-link");
+    await expect(page.getByTestId("home-impersonation-warning")).toContainText(
+      "@ryuuxdd",
+    );
+    await expect(page.getByTestId("home-impersonation-warning")).toContainText(
+      /impersonator/i,
+    );
     await expect(contactLink).toBeVisible();
     await expect(contactLink).toHaveAttribute(
       "href",
@@ -74,6 +80,12 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
     );
     await expect(page.getByTestId("footer-disclaimer")).toContainText(
       /chủ sở hữu bản quyền tương ứng/i,
+    );
+    await expect(page.getByTestId("home-impersonation-warning")).toContainText(
+      "@ryuuxdd",
+    );
+    await expect(page.getByTestId("home-impersonation-warning")).toContainText(
+      /giả mạo/i,
     );
 
     const viText = await page.locator("body").innerText();

@@ -25,6 +25,12 @@
     "browseCards": "Xem danh mục Profile Card",
     "close": "Đóng"
   },
+  "safety": {
+    "impersonationTitle": "Lưu ý tránh tài khoản giả mạo",
+    "impersonationBefore": "Khách hàng vui lòng chú ý nhắn tin đúng người. Tôi không chịu trách nhiệm nếu bạn nhắn tin hoặc giao dịch với tài khoản giả mạo — tôi chỉ sử dụng duy nhất một tài khoản Discord là ",
+    "impersonationHandle": "@ryuuxdd",
+    "impersonationAfter": "."
+  },
   "states": {
     "notFoundTitle": "Không tìm thấy trang",
     "notFoundDescription": "Profile Card hoặc trang bạn yêu cầu không tồn tại."
@@ -178,7 +184,7 @@
       "editTitle": "Chỉnh sửa {code}",
       "refillTitle": "Refill & Chỉnh sửa {code}",
       "autoCodeHint": "Mã card sẽ tự động sinh tuần tự (vd: XDD-001) khi tạo mới.",
-      "watermarkHint": "Ảnh preview (1821 × 2685) sẽ tự động gắn watermark chữ chạy chéo prfcard khi tải lên. Ảnh gốc không bao giờ được lưu.",
+      "watermarkHint": "Ảnh preview công khai (1821 × 2685) sẽ tự động gắn watermark chữ chạy chéo prfcard. Ảnh gốc chưa cắt được lưu riêng tư để chỉ Owner có thể cắt lại về sau.",
       "descriptionLabel": "Mô tả / Ghi chú của Owner",
       "priceUsdLabel": "Mức tham khảo International (USD)",
       "priceVndLabel": "Mức tham khảo nội địa (VND)",

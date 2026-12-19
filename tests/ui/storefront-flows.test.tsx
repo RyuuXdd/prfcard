@@ -190,6 +190,9 @@ describe("Showcase UI flows", () => {
     expect(screen.getByTestId("detail-discord-contact-link")).toHaveTextContent(
       /Contact Owner on Discord/i,
     );
+    expect(screen.getByTestId("detail-impersonation-warning")).toHaveTextContent(
+      /@ryuuxdd/,
+    );
 
     await user.click(screen.getByTestId("detail-server-japan"));
     await user.click(screen.getByTestId("copy-card-details-btn"));

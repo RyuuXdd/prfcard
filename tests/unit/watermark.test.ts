@@ -76,4 +76,24 @@ describe("WatermarkService", () => {
       code: "IMAGE_TOO_LARGE",
     });
   });
+
+  it("prepares private originals without watermarking while preserving exact source dimensions", async () => {
+    const landscape = await createSolidTestImage(900, 500);
+    const prepared = await service.preparePrivateOriginal(landscape);
+
+    expect(prepared.contentType).toBe("image/webp");
+    expect(prepared.width).toBe(900);
+    expect(prepared.height).toBe(500);
+
+    const meta = await sharp(prepared.buffer).metadata();
+    expect(meta.width).toBe(900);
+    expect(meta.height).toBe(500);
+
+    // Solid color remains uniform (no watermark stamped onto the private original)
+    const stats = await sharp(prepared.buffer).stats();
+    const maxSpread = Math.max(
+      ...stats.channels.slice(0, 3).map((ch) => ch.max - ch.min),
+    );
+    expect(maxSpread).toBeLessThanOrEqual(2);
+  });
 });

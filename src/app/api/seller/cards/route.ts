@@ -23,7 +23,8 @@ export async function POST(request: Request) {
   try {
     await createSellerAuthService().requireSeller(request.headers);
     const formData = await request.formData();
-    const { input, imageBuffer } = await parseProfileCardFormData(formData);
+    const { input, imageBuffer, originalImageBuffer } =
+      await parseProfileCardFormData(formData);
 
     if (!imageBuffer) {
       throw new WatermarkError(
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
     const card = await createCatalogService().createProfileCard(
       input,
       imageBuffer,
+      originalImageBuffer ?? undefined,
     );
     return NextResponse.json({ card }, { status: 201 });
   } catch (error) {

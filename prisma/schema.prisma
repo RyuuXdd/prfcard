@@ -102,9 +102,10 @@ model ProfileCard {
   description     String           @default("")
   priceUsdCents   Int
   priceVnd        Int
-  previewImageKey String
-  previewImageUrl String
-  archivedAt      DateTime?
+  previewImageKey  String
+  previewImageUrl  String
+  originalImageKey String?
+  archivedAt       DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   tags            ProfileCardTag[]

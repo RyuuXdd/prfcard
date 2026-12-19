@@ -14,12 +14,14 @@ export async function PATCH(
     await createSellerAuthService().requireSeller(request.headers);
     const { id } = await context.params;
     const formData = await request.formData();
-    const { input, imageBuffer } = await parseProfileCardFormData(formData);
+    const { input, imageBuffer, originalImageBuffer } =
+      await parseProfileCardFormData(formData);
 
     const card = await createCatalogService().updateProfileCard(
       id,
       input,
       imageBuffer ?? undefined,
+      originalImageBuffer ?? undefined,
     );
     return NextResponse.json({ card });
   } catch (error) {

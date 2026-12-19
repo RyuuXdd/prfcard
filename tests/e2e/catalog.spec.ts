@@ -15,8 +15,9 @@ async function makeOversizedLandscapePngBuffer(): Promise<Buffer> {
 }
 
 test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Request Refill E2E", () => {
-  test("Seller creates auto-coded XDD card via modal with inline + tags & server/holder, tests In-Stock/Out-of-Stock + Request Refill + Refill modal, and hard-deletes cleanly", async ({
+  test("Seller creates auto-coded XDD card via modal with inline + tags & server/holder, tests In-Stock/Out-of-Stock + Request Refill + Refill modal + non-destructive re-crop from original, and hard-deletes cleanly", async ({
     page,
+    browser,
   }) => {
     const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
     const password = process.env["SELLER_BOOTSTRAP_PASSWORD"];
@@ -137,12 +138,15 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
     await expect(gridCard.getByTestId("price-usd")).toHaveText("$18");
     await expect(gridCard.getByTestId("price-vnd")).toHaveText("320,000 VND");
 
-    // Open detail page -> in-stock CTA is Contact Owner on Discord, delivery guide includes UID & donation, watermarked image serves cleanly
+    // Open detail page -> in-stock CTA is Contact Owner on Discord, impersonation warning lists @ryuuxdd, delivery guide includes UID & donation, watermarked image serves cleanly
     await gridCard.click();
     await expect(page).toHaveURL(new RegExp(`/cards/${cardSlug}$`));
     await expect(
       main.getByTestId("detail-discord-contact-link"),
     ).toContainText(/Contact Owner on Discord/i);
+    await expect(
+      main.getByTestId("detail-impersonation-warning"),
+    ).toContainText("@ryuuxdd");
     await expect(main.getByTestId("detail-delivery-guide")).toContainText(
       /UID/i,
     );
@@ -165,10 +169,41 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
       1,
     );
 
-    // 4. Seller sets Asia stock to 0 via Edit modal -> card moves to Out-of-Stock section & detail shows Request Refill
+    // Verify private original endpoint requires Owner auth and /api/media/originals/* is blocked (404)
+    const sellerCardsRes = await page.request.get("/api/seller/cards");
+    expect(sellerCardsRes.status()).toBe(200);
+    const sellerCardsJson = (await sellerCardsRes.json()) as {
+      cards: Array<{ slug: string; id: string; originalImageUrl?: string | null }>;
+    };
+    const createdCardMeta = sellerCardsJson.cards.find(
+      (c) => c.slug === cardSlug,
+    );
+    expect(createdCardMeta?.originalImageUrl).toBeTruthy();
+
+    const anonContext = await browser.newContext();
+    const unauthOrigRes = await anonContext.request.get(
+      createdCardMeta!.originalImageUrl!,
+    );
+    expect(unauthOrigRes.status()).toBe(401);
+    const publicOrigProbe = await anonContext.request.get(
+      "/api/media/originals/does-not-expose.webp",
+    );
+    expect(publicOrigProbe.status()).toBe(404);
+    await anonContext.close();
+
+    // 4. Seller edits card: re-cropping MUST load the untouched 900x500 original (not the cropped preview!), and sets stock to 0
     await page.goto("/seller", { waitUntil: "networkidle" });
     await main.getByTestId(`edit-card-${cardSlug}`).click();
     await expect(page.getByTestId("seller-card-form-dialog")).toBeVisible();
+    await page.getByTestId("open-crop-preview-btn").click();
+    await expect(page.getByTestId("image-crop-dialog")).toBeVisible();
+    await expect(page.getByTestId("crop-dimensions-hint")).toContainText(
+      "900×500",
+    );
+    await page.getByTestId("crop-zoom-slider").fill("1.6");
+    await page.getByTestId("apply-crop-btn").click();
+    await expect(page.getByTestId("image-crop-dialog")).toHaveCount(0);
+
     await page.getByTestId("alloc-stock-input-asia-0").fill("0");
     await page.getByTestId("card-submit-btn").click();
     await expect(page.getByTestId("seller-card-form-dialog")).toHaveCount(0);
@@ -185,11 +220,26 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
     await expect(
       main.getByTestId("detail-discord-contact-link"),
     ).toContainText(/Request Refill/i);
+    await expect(
+      main.getByTestId("detail-impersonation-warning"),
+    ).toContainText("@ryuuxdd");
+    const recroppedImgSrc = await main
+      .getByTestId("detail-preview-image")
+      .getAttribute("src");
+    expect(recroppedImgSrc).not.toBe(imgSrc);
 
-    // 5. Seller clicks Refill (3) -> pops Edit modal pre-filled with 3 -> adjusts price to $20 -> saves -> back in In-Stock!
+    // 5. Seller clicks Refill (3) -> opening crop again STILL loads the untouched 900x500 original!
     await page.goto("/seller", { waitUntil: "networkidle" });
     await main.getByTestId(`refill-card-${cardSlug}`).click();
     await expect(page.getByTestId("seller-card-form-dialog")).toBeVisible();
+    await page.getByTestId("open-crop-preview-btn").click();
+    await expect(page.getByTestId("image-crop-dialog")).toBeVisible();
+    await expect(page.getByTestId("crop-dimensions-hint")).toContainText(
+      "900×500",
+    );
+    await page.getByTestId("crop-cancel-btn").click();
+    await expect(page.getByTestId("image-crop-dialog")).toHaveCount(0);
+
     await expect(page.getByTestId("alloc-stock-input-asia-0")).toHaveValue("3");
     await page.getByTestId("card-price-usd-input").fill("20");
     await page.getByTestId("card-submit-btn").click();

@@ -55,6 +55,7 @@ const OUT_OF_STOCK_ACTIVE_CARD: ProfileCardRecord = {
   description: "Sample card",
   previewImageKey: "cards/xdd-001.webp",
   previewImageUrl: "/api/media/cards/xdd-001.webp",
+  originalImageUrl: "/api/seller/cards/card-oos-1/original-image?v=1",
   priceUsdCents: 700,
   priceVnd: 79000,
   archivedAt: null,
@@ -191,10 +192,16 @@ describe("Seller Backoffice UI", () => {
       screen.queryByTestId("pending-inline-tag-zzz"),
     ).not.toBeInTheDocument();
 
-    // Preview cropper opens cleanly over the card form dialog with zero axe violations
+    // Preview cropper opens cleanly over the card form dialog with the true original URL and zero axe violations
     await user.click(screen.getByTestId("open-crop-preview-btn"));
     expect(screen.getByTestId("image-crop-dialog")).toBeInTheDocument();
-    expect(screen.getByTestId("crop-viewport")).toBeInTheDocument();
+    const cropViewportImg = screen
+      .getByTestId("crop-viewport")
+      .querySelector("img");
+    expect(cropViewportImg).toHaveAttribute(
+      "src",
+      "/api/seller/cards/card-oos-1/original-image?v=1",
+    );
     expect(screen.getByTestId("crop-zoom-slider")).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
     await user.click(screen.getByTestId("crop-cancel-btn"));

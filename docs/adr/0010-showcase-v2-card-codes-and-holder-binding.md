@@ -27,4 +27,7 @@ We refine **prfcard** Showcase UX and Seller workflows to match real Profile Car
    - Standalone Holder Account creation and standalone Stock tables are removed; the tab becomes **`Holders`**.
    - Every `HolderAccount` holds at most **10 active `CardInstance`s**.
    - `HolderAccount` status is **In-Stock** if at least 1 attached card has `remainingGifts > 0`, and **Out-of-Stock** only when all attached cards are `0` (displaying exact `inStock / total` counts).
-   - Hard-deleting a `ProfileCard` (with confirmation) permanently removes its watermarked image and `CardInstance`s, and automatically deletes any linked `HolderAccount` left with `0` attached cards.
+   - Hard-deleting a `ProfileCard` (with confirmation) permanently removes its watermarked preview image, private uncropped original image, and `CardInstance`s, and automatically deletes any linked `HolderAccount` left with `0` attached cards.
+6. **Non-Destructive Preview Cropping from Private Originals**:
+   - Each `ProfileCard` optionally stores a private `originalImageKey` under `originals/<uuid>.webp` (unreachable via public `/api/media/[...key]`, which only serves `cards/`).
+   - Only the authenticated Owner can fetch the uncropped original via `GET /api/seller/cards/[id]/original-image` (`Cache-Control: private, no-store`), so every subsequent crop in Create/Edit re-crops directly from the original upload rather than re-cropping or double-watermarking a previously cropped preview.

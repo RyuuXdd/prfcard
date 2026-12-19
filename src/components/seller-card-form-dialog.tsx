@@ -392,6 +392,9 @@ export function SellerCardFormDialog({
       if (imageFile) {
         formData.set("image", imageFile);
       }
+      if (originalImageFile) {
+        formData.set("originalImage", originalImageFile);
+      }
 
       const isEdit = mode !== "create" && card !== null;
       const url = isEdit ? `/api/seller/cards/${card.id}` : "/api/seller/cards";
@@ -430,7 +433,9 @@ export function SellerCardFormDialog({
 
   const cropSourceUrl =
     originalImageUrl ??
-    (card && mode !== "create" ? card.previewImageUrl : imagePreviewUrl);
+    (card && mode !== "create"
+      ? (card.originalImageUrl ?? card.previewImageUrl)
+      : imagePreviewUrl);
   const cropSourceFileName =
     originalImageFile?.name ?? (card ? `${card.slug}.webp` : "preview.png");
 

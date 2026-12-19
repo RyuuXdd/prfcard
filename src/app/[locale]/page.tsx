@@ -1,6 +1,7 @@
 import { ExternalLink, Images, MessageSquare } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { CatalogBrowser } from "@/components/catalog-browser";
+import { DiscordSafetyNotice } from "@/components/discord-safety-notice";
 import { PageShell } from "@/components/layout/page-shell";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -97,6 +98,7 @@ export default async function StorefrontHomePage({
   ]);
 
   const t = await getTranslations("home");
+  const tSafety = await getTranslations("safety");
   const discordUrl = getPublicDiscordContactUrl(process.env);
   const galleryUrl = getPublicDiscordGalleryUrl(process.env);
 
@@ -125,30 +127,40 @@ export default async function StorefrontHomePage({
           <CardTitle>{t("discordCardTitle")}</CardTitle>
           <CardDescription>{t("discordCardBody")}</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3">
-          <a
-            href={discordUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="discord-contact-link"
-            className={cn(buttonVariants({ variant: "default" }))}
-          >
-            <MessageSquare className="size-4" aria-hidden="true" />
-            <span>{t("discordCta")}</span>
-            <ExternalLink className="size-4" aria-hidden="true" />
-          </a>
+        <CardContent className="space-y-4">
+          <DiscordSafetyNotice
+            testId="home-impersonation-warning"
+            title={tSafety("impersonationTitle")}
+            beforeHandle={tSafety("impersonationBefore")}
+            handle={tSafety("impersonationHandle")}
+            afterHandle={tSafety("impersonationAfter")}
+          />
 
-          <a
-            href={galleryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="discord-gallery-link"
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            <Images className="size-4" aria-hidden="true" />
-            <span>{t("galleryCta")}</span>
-            <ExternalLink className="size-4" aria-hidden="true" />
-          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={discordUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="discord-contact-link"
+              className={cn(buttonVariants({ variant: "default" }))}
+            >
+              <MessageSquare className="size-4" aria-hidden="true" />
+              <span>{t("discordCta")}</span>
+              <ExternalLink className="size-4" aria-hidden="true" />
+            </a>
+
+            <a
+              href={galleryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="discord-gallery-link"
+              className={cn(buttonVariants({ variant: "outline" }))}
+            >
+              <Images className="size-4" aria-hidden="true" />
+              <span>{t("galleryCta")}</span>
+              <ExternalLink className="size-4" aria-hidden="true" />
+            </a>
+          </div>
         </CardContent>
       </Card>
     </PageShell>

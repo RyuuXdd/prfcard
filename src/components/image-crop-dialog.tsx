@@ -119,26 +119,36 @@ export function ImageCropDialog({
     }
     setZoom(MIN_CROP_ZOOM);
     setOffset({ offsetX: 0, offsetY: 0 });
-    setNaturalSize(null);
     setError(null);
     setApplying(false);
     setDragging(false);
     dragStateRef.current = null;
-  }, [open, imageSrc]);
 
-  // Pick up natural dimensions immediately if image was already cached
-  React.useEffect(() => {
-    if (!open || !imageSrc) {
-      return;
-    }
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
       setNaturalSize({
         width: img.naturalWidth,
         height: img.naturalHeight,
       });
+    } else {
+      setNaturalSize(null);
     }
   }, [open, imageSrc]);
+
+  const handleImgRef = React.useCallback((node: HTMLImageElement | null) => {
+    imgRef.current = node;
+    if (
+      node &&
+      node.complete &&
+      node.naturalWidth > 0 &&
+      node.naturalHeight > 0
+    ) {
+      setNaturalSize({
+        width: node.naturalWidth,
+        height: node.naturalHeight,
+      });
+    }
+  }, []);
 
   // Observe viewport dimensions accurately across screen sizes
   React.useEffect(() => {
@@ -445,7 +455,7 @@ export function ImageCropDialog({
             >
               {imageSrc ? (
                 <img
-                  ref={imgRef}
+                  ref={handleImgRef}
                   src={imageSrc}
                   alt={t("cards.cropDialogTitle")}
                   crossOrigin={

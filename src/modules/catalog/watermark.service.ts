@@ -23,12 +23,22 @@ export interface WatermarkedImage {
   height: number;
 }
 
+export interface PreparedOriginalImage {
+  buffer: Buffer;
+  contentType: "image/webp";
+  extension: "webp";
+  width: number;
+  height: number;
+}
+
 export interface WatermarkServiceOptions {
   watermarkText?: string;
   maxBytes?: number;
+  maxOriginalBytes?: number;
 }
 
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
+const DEFAULT_MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
 const ALLOWED_FORMATS = new Set(["png", "jpeg", "webp"]);
 
 function buildTiledWatermarkOverlaySvg(
@@ -75,21 +85,27 @@ function buildTiledWatermarkOverlaySvg(
 export class WatermarkService {
   private readonly watermarkText: string;
   private readonly maxBytes: number;
+  private readonly maxOriginalBytes: number;
 
   constructor(options: WatermarkServiceOptions = {}) {
     this.watermarkText = options.watermarkText ?? "prfcard";
     this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+    this.maxOriginalBytes =
+      options.maxOriginalBytes ?? DEFAULT_MAX_ORIGINAL_BYTES;
   }
 
-  async applyDiagonalWatermark(input: Buffer): Promise<WatermarkedImage> {
+  private async validateAndOrient(
+    input: Buffer,
+    maxBytes: number,
+  ): Promise<{ buffer: Buffer; width: number; height: number }> {
     if (!input || input.byteLength === 0) {
       throw new WatermarkError("IMAGE_EMPTY", "Preview image file is required.");
     }
 
-    if (input.byteLength > this.maxBytes) {
+    if (input.byteLength > maxBytes) {
       throw new WatermarkError(
         "IMAGE_TOO_LARGE",
-        `Preview image exceeds maximum size of ${this.maxBytes} bytes.`,
+        `Preview image exceeds maximum size of ${maxBytes} bytes.`,
       );
     }
 
@@ -117,8 +133,31 @@ export class WatermarkService {
 
     const rotatedBuffer = await sharp(input).rotate().toBuffer();
     const rotatedMeta = await sharp(rotatedBuffer).metadata();
-    const width = rotatedMeta.width ?? metadata.width;
-    const height = rotatedMeta.height ?? metadata.height;
+    return {
+      buffer: rotatedBuffer,
+      width: rotatedMeta.width ?? metadata.width,
+      height: rotatedMeta.height ?? metadata.height,
+    };
+  }
+
+  async preparePrivateOriginal(input: Buffer): Promise<PreparedOriginalImage> {
+    const { buffer: rotatedBuffer, width, height } =
+      await this.validateAndOrient(input, this.maxOriginalBytes);
+
+    const buffer = await sharp(rotatedBuffer).webp({ quality: 95 }).toBuffer();
+
+    return {
+      buffer,
+      contentType: "image/webp",
+      extension: "webp",
+      width,
+      height,
+    };
+  }
+
+  async applyDiagonalWatermark(input: Buffer): Promise<WatermarkedImage> {
+    const { buffer: rotatedBuffer, width, height } =
+      await this.validateAndOrient(input, this.maxBytes);
 
     const overlaySvg = buildTiledWatermarkOverlaySvg(
       this.watermarkText,

@@ -25,6 +25,12 @@
     "browseCards": "Browse Profile Cards",
     "close": "Close"
   },
+  "safety": {
+    "impersonationTitle": "Beware of impersonators",
+    "impersonationBefore": "Please make sure you are messaging the right person. I am not responsible for any messages or transactions with fake or impersonator accounts — my one and only Discord account is ",
+    "impersonationHandle": "@ryuuxdd",
+    "impersonationAfter": "."
+  },
   "states": {
     "notFoundTitle": "Page not found",
     "notFoundDescription": "The Profile Card or page you requested could not be found."
@@ -178,7 +184,7 @@
       "editTitle": "Edit {code}",
       "refillTitle": "Refill & Edit {code}",
       "autoCodeHint": "Card code is generated sequentially (e.g. XDD-001) automatically upon creation.",
-      "watermarkHint": "Preview images (1821 × 2685) are automatically stamped with a diagonal tiled prfcard watermark on upload. Originals are never stored.",
+      "watermarkHint": "Public previews (1821 × 2685) are automatically stamped with a diagonal tiled prfcard watermark. Uncropped originals are kept private for Owner re-cropping only.",
       "descriptionLabel": "Owner Description / Notes",
       "priceUsdLabel": "International Reference (USD)",
       "priceVndLabel": "Domestic Reference (VND)",

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { DiscordSafetyNotice } from "@/components/discord-safety-notice";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -68,6 +69,7 @@ export function ServerSelector({
   galleryUrl = DEFAULT_DISCORD_GALLERY_URL,
 }: ServerSelectorProps) {
   const t = useTranslations("catalog");
+  const tSafety = useTranslations("safety");
   const availableServers = getAvailableServers(serverStock);
   const isOutOfStock = availableServers.length === 0;
   const [selectedServer, setSelectedServer] = React.useState<GameServer | null>(
@@ -260,6 +262,14 @@ export function ServerSelector({
             <ExternalLink className="size-4" aria-hidden="true" />
           </a>
         </div>
+
+        <DiscordSafetyNotice
+          testId="detail-impersonation-warning"
+          title={tSafety("impersonationTitle")}
+          beforeHandle={tSafety("impersonationBefore")}
+          handle={tSafety("impersonationHandle")}
+          afterHandle={tSafety("impersonationAfter")}
+        />
       </div>
     </div>
   );

@@ -395,4 +395,122 @@ describe("Catalog, Sequential Codes, Holder Capacity & Hard Delete (real Postgre
       service.deleteProfileCardPermanently("nonexistent-id"),
     ).rejects.toBeInstanceOf(CatalogError);
   });
+
+  it("preserves private uncropped original image across re-crops, hides it publicly, replaces it only on new upload, and deletes it on hard delete", async () => {
+    const fullOriginal = await sharp({
+      create: {
+        width: 900,
+        height: 500,
+        channels: 4,
+        background: { r: 25, g: 55, b: 95, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const firstCrop = await makePng(25, 55, 95);
+    const secondCrop = await makePng(35, 65, 105);
+
+    const created = await service.createProfileCard(
+      {
+        description: "Card with private original",
+        priceUsdCents: 1500,
+        priceVnd: 250000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      firstCrop,
+      fullOriginal,
+    );
+
+    expect(created.originalImageUrl).toMatch(
+      new RegExp(`^/api/seller/cards/${created.id}/original-image\\?v=\\d+$`),
+    );
+
+    // Public endpoints must NEVER leak originalImageUrl or originals/ keys
+    const publicCard = await service.getPublicProfileCardBySlug(created.slug);
+    expect(publicCard).not.toBeNull();
+    expect(publicCard!.originalImageUrl).toBeUndefined();
+    expect(JSON.stringify(publicCard)).not.toContain("original-image");
+    expect(JSON.stringify(publicCard)).not.toContain("originals/");
+
+    // Stored original has exact 900x500 dimensions (not the 364x537 cropped preview)
+    const dbRowAfterCreate = await db.prisma.profileCard.findUniqueOrThrow({
+      where: { id: created.id },
+      select: { originalImageKey: true },
+    });
+    expect(dbRowAfterCreate.originalImageKey).toMatch(/^originals\/.+\.webp$/);
+    const storedOrig1 = await service.getSellerCardOriginalImage(created.id);
+    expect(storedOrig1).not.toBeNull();
+    const origMeta1 = await sharp(storedOrig1!.body).metadata();
+    expect(origMeta1.width).toBe(900);
+    expect(origMeta1.height).toBe(500);
+
+    // Re-crop ONLY (replacementImageBuffer provided, replacementOriginalImageBuffer omitted):
+    // preview updates, old preview deleted, original stays completely untouched!
+    clock.advanceByMs(60_000);
+    const recropped = await service.updateProfileCard(
+      created.id,
+      {
+        description: "Recropped card",
+        priceUsdCents: 1500,
+        priceVnd: 250000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      secondCrop,
+    );
+
+    expect(recropped.previewImageKey).not.toBe(created.previewImageKey);
+    expect(await storage.get(created.previewImageKey)).toBeNull();
+    const dbRowAfterRecrop = await db.prisma.profileCard.findUniqueOrThrow({
+      where: { id: created.id },
+      select: { originalImageKey: true },
+    });
+    expect(dbRowAfterRecrop.originalImageKey).toBe(
+      dbRowAfterCreate.originalImageKey,
+    );
+    const storedOrig2 = await service.getSellerCardOriginalImage(created.id);
+    const origMeta2 = await sharp(storedOrig2!.body).metadata();
+    expect(origMeta2.width).toBe(900);
+    expect(origMeta2.height).toBe(500);
+
+    // Uploading a brand-new original replaces originalImageKey and cleans up the old original
+    const newOriginal = await sharp({
+      create: {
+        width: 1200,
+        height: 700,
+        channels: 4,
+        background: { r: 80, g: 30, b: 40, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+    await service.updateProfileCard(
+      created.id,
+      {
+        description: "New original uploaded",
+        priceUsdCents: 1600,
+        priceVnd: 260000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      secondCrop,
+      newOriginal,
+    );
+
+    expect(await storage.get(dbRowAfterCreate.originalImageKey!)).toBeNull();
+    const dbRowAfterReplace = await db.prisma.profileCard.findUniqueOrThrow({
+      where: { id: created.id },
+      select: { originalImageKey: true, previewImageKey: true },
+    });
+    const storedOrig3 = await service.getSellerCardOriginalImage(created.id);
+    const origMeta3 = await sharp(storedOrig3!.body).metadata();
+    expect(origMeta3.width).toBe(1200);
+    expect(origMeta3.height).toBe(700);
+
+    // Hard delete cleans up BOTH preview and private original
+    await service.deleteProfileCardPermanently(created.id);
+    expect(await storage.get(dbRowAfterReplace.previewImageKey)).toBeNull();
+    expect(await storage.get(dbRowAfterReplace.originalImageKey!)).toBeNull();
+  });
 });

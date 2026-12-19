@@ -11,6 +11,7 @@ export { toHttpErrorResponse } from "./http-error";
 export interface ParsedCardFormPayload {
   input: CreateProfileCardInput;
   imageBuffer: Buffer | null;
+  originalImageBuffer: Buffer | null;
 }
 
 function parseCommaSeparated(raw: FormDataEntryValue | null): string[] {
@@ -77,6 +78,13 @@ export async function parseProfileCardFormData(
     imageBuffer = Buffer.from(arrayBuffer);
   }
 
+  const originalFileEntry = formData.get("originalImage");
+  let originalImageBuffer: Buffer | null = null;
+  if (originalFileEntry instanceof File && originalFileEntry.size > 0) {
+    const arrayBuffer = await originalFileEntry.arrayBuffer();
+    originalImageBuffer = Buffer.from(arrayBuffer);
+  }
+
   return {
     input: {
       description,
@@ -87,5 +95,6 @@ export async function parseProfileCardFormData(
       ...(allocations !== undefined ? { allocations } : {}),
     },
     imageBuffer,
+    originalImageBuffer,
   };
 }
