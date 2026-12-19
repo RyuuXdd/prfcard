@@ -156,22 +156,50 @@ describe("Seller Backoffice UI", () => {
     expect(screen.getByTestId("seller-card-form-dialog")).toBeInTheDocument();
     expect(screen.getByTestId("alloc-stock-input-asia-0")).toHaveValue(3);
 
-    // Inline + Tag creator: add tag -> + New tag button remains -> click again to add 2nd/duplicate, remove with x inside pill
+    // Inline + Tag creator:
+    // 1. Opening input leaves + New tag disabled while empty (including whitespace)
     await user.click(screen.getByTestId("inline-tag-add-btn"));
+    expect(screen.getByTestId("inline-tag-add-btn")).toBeDisabled();
+    await user.type(screen.getByTestId("inline-tag-input"), "   ");
+    expect(screen.getByTestId("inline-tag-add-btn")).toBeDisabled();
+
+    // 2. Typing non-empty tag enables + New tag -> clicking commits directly without Enter and stays open for next tag
+    await user.clear(screen.getByTestId("inline-tag-input"));
+    await user.type(screen.getByTestId("inline-tag-input"), "WW");
+    expect(screen.getByTestId("inline-tag-add-btn")).toBeEnabled();
+    await user.click(screen.getByTestId("inline-tag-add-btn"));
+    expect(screen.getByTestId("pending-inline-tag-ww")).toBeInTheDocument();
+    expect(screen.getByTestId("inline-tag-input")).toHaveValue("");
+    expect(screen.getByTestId("inline-tag-add-btn")).toBeDisabled();
+
+    // 3. Pressing Enter commits the next tag and collapses input
     await user.type(screen.getByTestId("inline-tag-input"), "ZZZ{enter}");
     expect(screen.getByTestId("pending-inline-tag-zzz")).toBeInTheDocument();
-    expect(screen.getByTestId("inline-tag-add-btn")).toBeVisible();
+    expect(screen.queryByTestId("inline-tag-input")).not.toBeInTheDocument();
+    expect(screen.getByTestId("inline-tag-add-btn")).toBeEnabled();
 
+    // 4. Duplicate tag shows warning and is skipped
     await user.click(screen.getByTestId("inline-tag-add-btn"));
     await user.type(screen.getByTestId("inline-tag-input"), "Wuwa{enter}");
     expect(
       screen.getByTestId("inline-tag-duplicate-notice"),
     ).toBeInTheDocument();
 
+    // 5. Removing pending tag via x inside pill works cleanly
     await user.click(screen.getByTestId("remove-inline-tag-zzz"));
     expect(
       screen.queryByTestId("pending-inline-tag-zzz"),
     ).not.toBeInTheDocument();
+
+    // Preview cropper opens cleanly over the card form dialog with zero axe violations
+    await user.click(screen.getByTestId("open-crop-preview-btn"));
+    expect(screen.getByTestId("image-crop-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("crop-viewport")).toBeInTheDocument();
+    expect(screen.getByTestId("crop-zoom-slider")).toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
+    await user.click(screen.getByTestId("crop-cancel-btn"));
+    expect(screen.queryByTestId("image-crop-dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("seller-card-form-dialog")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("card-form-cancel-btn"));
     expect(

@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   AlertCircle,
+  Crop,
   Minus,
   Plus,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { ImageCropDialog } from "@/components/image-crop-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -109,10 +111,17 @@ export function SellerCardFormDialog({
   const [allocations, setAllocations] = React.useState<AllocationRowDraft[]>(
     [],
   );
+  const [originalImageFile, setOriginalImageFile] = React.useState<File | null>(
+    null,
+  );
+  const [originalImageUrl, setOriginalImageUrl] = React.useState<string | null>(
+    null,
+  );
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState<string | null>(
     null,
   );
+  const [cropDialogOpen, setCropDialogOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -127,7 +136,10 @@ export function SellerCardFormDialog({
     setInlineTagDraft("");
     setInlineTagNotice(null);
     setPendingNewTags([]);
+    setOriginalImageFile(null);
+    setOriginalImageUrl(null);
     setImageFile(null);
+    setCropDialogOpen(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -152,6 +164,16 @@ export function SellerCardFormDialog({
       setImagePreviewUrl(null);
     }
   }, [open, card, mode]);
+
+  React.useEffect(() => {
+    if (!originalImageFile) {
+      setOriginalImageUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(originalImageFile);
+    setOriginalImageUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [originalImageFile]);
 
   React.useEffect(() => {
     if (!imageFile) {
@@ -181,14 +203,14 @@ export function SellerCardFormDialog({
     );
   };
 
-  const commitInlineTag = () => {
+  const commitInlineTag = (options?: { keepOpen?: boolean }): boolean => {
     const trimmed = inlineTagDraft.trim();
     if (trimmed.length === 0) {
-      return;
+      return false;
     }
     const candidateSlug = slugify(trimmed);
     if (candidateSlug.length === 0) {
-      return;
+      return false;
     }
 
     const existsInGlobal = tags.some((tag) => tag.slug === candidateSlug);
@@ -201,13 +223,39 @@ export function SellerCardFormDialog({
       setInlineTagNotice(msg);
       toast.warning(msg);
       setInlineTagDraft("");
-      return;
+      if (options?.keepOpen) {
+        window.setTimeout(() => inlineTagInputRef.current?.focus(), 0);
+      }
+      return false;
     }
 
     setInlineTagNotice(null);
     setPendingNewTags((prev) => [...prev, trimmed]);
     setInlineTagDraft("");
-    setInlineTagOpen(false);
+    if (options?.keepOpen) {
+      setInlineTagOpen(true);
+      window.setTimeout(() => inlineTagInputRef.current?.focus(), 0);
+    } else {
+      setInlineTagOpen(false);
+    }
+    return true;
+  };
+
+  const canCommitInlineTag =
+    inlineTagDraft.trim().length > 0 &&
+    slugify(inlineTagDraft.trim()).length > 0;
+
+  const handleInlineTagAddClick = () => {
+    if (!inlineTagOpen) {
+      setInlineTagOpen(true);
+      window.setTimeout(() => inlineTagInputRef.current?.focus(), 0);
+      return;
+    }
+    if (!canCommitInlineTag) {
+      inlineTagInputRef.current?.focus();
+      return;
+    }
+    commitInlineTag({ keepOpen: true });
   };
 
   const removePendingNewTag = (nameToRemove: string) => {
@@ -380,8 +428,15 @@ export function SellerCardFormDialog({
     enabledServers.has(server),
   );
 
+  const cropSourceUrl =
+    originalImageUrl ??
+    (card && mode !== "create" ? card.previewImageUrl : imagePreviewUrl);
+  const cropSourceFileName =
+    originalImageFile?.name ?? (card ? `${card.slug}.webp` : "preview.png");
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         closeLabel={tCommon("close")}
         data-testid="seller-card-form-dialog"
@@ -439,12 +494,32 @@ export function SellerCardFormDialog({
                 id="card-image"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                required={mode === "create"}
-                onChange={(event) =>
-                  setImageFile(event.target.files?.[0] ?? null)
-                }
+                required={mode === "create" && !imageFile}
+                onChange={(event) => {
+                  const picked = event.target.files?.[0] ?? null;
+                  setOriginalImageFile(picked);
+                  setImageFile(picked);
+                  if (!picked) {
+                    setImagePreviewUrl(
+                      card && mode !== "create" ? card.previewImageUrl : null,
+                    );
+                  }
+                }}
                 data-testid="card-image-input"
               />
+              {imagePreviewUrl ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCropDialogOpen(true)}
+                  data-testid="open-crop-preview-btn"
+                  className="w-full"
+                >
+                  <Crop className="size-3.5" aria-hidden="true" />
+                  <span>{t("cards.cropPreviewButton")}</span>
+                </Button>
+              ) : null}
             </div>
 
             <div className="space-y-4 md:col-span-8">
@@ -588,15 +663,10 @@ export function SellerCardFormDialog({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setInlineTagOpen(true);
-                      window.setTimeout(
-                        () => inlineTagInputRef.current?.focus(),
-                        0,
-                      );
-                    }}
+                    disabled={inlineTagOpen && !canCommitInlineTag}
+                    onClick={handleInlineTagAddClick}
                     data-testid="inline-tag-add-btn"
-                    className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary/50 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary/50 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-primary/5"
                   >
                     <Plus className="size-3.5" aria-hidden="true" />
                     <span>{t("cards.addInlineTagButton")}</span>
@@ -867,5 +937,16 @@ export function SellerCardFormDialog({
         </form>
       </DialogContent>
     </Dialog>
+
+    <ImageCropDialog
+      open={cropDialogOpen}
+      imageSrc={cropSourceUrl}
+      fileName={cropSourceFileName}
+      onOpenChange={setCropDialogOpen}
+      onApply={(croppedFile) => {
+        setImageFile(croppedFile);
+      }}
+    />
+    </>
   );
 }

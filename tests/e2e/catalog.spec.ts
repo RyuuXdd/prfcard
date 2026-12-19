@@ -1,11 +1,11 @@
 import sharp from "sharp";
 import { expect, test } from "@playwright/test";
 
-async function makePortraitPngBuffer(): Promise<Buffer> {
+async function makeOversizedLandscapePngBuffer(): Promise<Buffer> {
   return sharp({
     create: {
-      width: 364,
-      height: 537,
+      width: 900,
+      height: 500,
       channels: 4,
       background: { r: 35, g: 20, b: 85, alpha: 1 },
     },
@@ -42,30 +42,46 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
     await page.getByTestId("open-create-card-btn").click();
     await expect(page.getByTestId("seller-card-form-dialog")).toBeVisible();
 
-    const rawPng = await makePortraitPngBuffer();
+    const rawPng = await makeOversizedLandscapePngBuffer();
     await page.getByTestId("card-price-usd-input").fill("18");
     await page.getByTestId("card-price-vnd-input").fill("320000");
     await page.getByTestId("card-description-input").fill(uniqueNote);
 
-    // Inline + Tag creator: add tag -> + New tag stays available -> add duplicate (warn) -> add 2nd tag -> remove with x inside pill
+    // Inline + Tag creator:
+    // - empty input keeps + New tag disabled
+    // - non-empty input lets clicking + New tag commit directly without pressing Enter and stay ready for next tag
+    // - duplicate warns & skips; Enter commits & closes; x inside pill discards
     await page.getByTestId("inline-tag-add-btn").click();
-    await page.getByTestId("inline-tag-input").fill(keepTag);
-    await page.getByTestId("inline-tag-input").press("Enter");
-    await expect(page.getByTestId(`pending-inline-tag-${keepTagSlug}`)).toBeVisible();
-    await expect(page.getByTestId("inline-tag-add-btn")).toBeVisible();
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeDisabled();
+    await page.getByTestId("inline-tag-input").fill("   ");
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeDisabled();
 
-    await page.getByTestId("inline-tag-add-btn").click();
     await page.getByTestId("inline-tag-input").fill(keepTag);
-    await page.getByTestId("inline-tag-input").press("Enter");
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeEnabled();
+    await page.getByTestId("inline-tag-add-btn").click();
+    await expect(
+      page.getByTestId(`pending-inline-tag-${keepTagSlug}`),
+    ).toBeVisible();
+    await expect(page.getByTestId("inline-tag-input")).toBeVisible();
+    await expect(page.getByTestId("inline-tag-input")).toHaveValue("");
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeDisabled();
+
+    await page.getByTestId("inline-tag-input").fill(keepTag);
+    await page.getByTestId("inline-tag-add-btn").click();
     await expect(page.getByTestId("inline-tag-duplicate-notice")).toBeVisible();
 
     await page.getByTestId("inline-tag-input").fill(discardTag);
     await page.getByTestId("inline-tag-input").press("Enter");
-    await expect(page.getByTestId(`pending-inline-tag-${discardTagSlug}`)).toBeVisible();
-    await expect(page.getByTestId("inline-tag-add-btn")).toBeVisible();
+    await expect(
+      page.getByTestId(`pending-inline-tag-${discardTagSlug}`),
+    ).toBeVisible();
+    await expect(page.getByTestId("inline-tag-input")).toHaveCount(0);
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeEnabled();
 
     await page.getByTestId(`remove-inline-tag-${discardTagSlug}`).click();
-    await expect(page.getByTestId(`pending-inline-tag-${discardTagSlug}`)).toHaveCount(0);
+    await expect(
+      page.getByTestId(`pending-inline-tag-${discardTagSlug}`),
+    ).toHaveCount(0);
 
     // Toggle Asia server ON (default stock 3) & enter new Holder IGN
     await page.getByTestId("card-server-toggle-asia").click();
@@ -75,11 +91,21 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
       .selectOption("__new__");
     await page.getByTestId("alloc-holder-ign-asia-0").fill(holderIgn);
 
+    // Upload oversized 900x500 landscape image and crop to 1821:2685 portrait in ImageCropDialog
     await page.getByTestId("card-image-input").setInputFiles({
-      name: "portrait.png",
+      name: "oversized-landscape.png",
       mimeType: "image/png",
       buffer: rawPng,
     });
+    await page.getByTestId("open-crop-preview-btn").click();
+    await expect(page.getByTestId("image-crop-dialog")).toBeVisible();
+    await expect(page.getByTestId("crop-dimensions-hint")).toContainText(
+      "900×500",
+    );
+    await page.getByTestId("crop-zoom-slider").fill("1.2");
+    await page.getByTestId("apply-crop-btn").click();
+    await expect(page.getByTestId("image-crop-dialog")).toHaveCount(0);
+
     await page.getByTestId("card-submit-btn").click();
 
     await expect(page.getByTestId("seller-card-form-dialog")).toHaveCount(0, {
@@ -130,6 +156,14 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
     const mediaRes = await page.request.get(imgSrc!);
     expect(mediaRes.status()).toBe(200);
     expect(mediaRes.headers()["content-type"]).toBe("image/webp");
+    const croppedMeta = await sharp(await mediaRes.body()).metadata();
+    expect(croppedMeta.width).toBeTruthy();
+    expect(croppedMeta.height).toBeTruthy();
+    expect(croppedMeta.height!).toBeGreaterThan(croppedMeta.width!);
+    expect(croppedMeta.width! / croppedMeta.height!).toBeCloseTo(
+      1821 / 2685,
+      1,
+    );
 
     // 4. Seller sets Asia stock to 0 via Edit modal -> card moves to Out-of-Stock section & detail shows Request Refill
     await page.goto("/seller", { waitUntil: "networkidle" });

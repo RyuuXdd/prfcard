@@ -23,7 +23,15 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
       page.getByRole("link", { name: /Owner Backoffice|Seller Backoffice/i }),
     ).toHaveCount(0);
     await expect(page.getByTestId("footer-copyright")).toContainText("2026");
-    await expect(page.getByTestId("footer-disclaimer")).toBeVisible();
+    await expect(page.getByTestId("footer-copyright")).toContainText(
+      "prfcard by RyuuXdd",
+    );
+    await expect(page.getByTestId("footer-disclaimer")).toContainText(
+      /not affiliated with/i,
+    );
+    await expect(page.getByTestId("footer-disclaimer")).toContainText(
+      /respective copyright owners/i,
+    );
     await expect(page.getByTestId("header-cart-link")).toHaveCount(0);
     await expect(page.getByTestId("header-track-order-link")).toHaveCount(0);
     await expect(page.getByTestId("header-account-link")).toHaveCount(0);
@@ -57,6 +65,15 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
     ).toBeVisible();
     await expect(page.getByTestId("handcrafted-attribution")).toContainText(
       "RyuuXdd",
+    );
+    await expect(page.getByTestId("footer-copyright")).toContainText(
+      "prfcard bởi RyuuXdd",
+    );
+    await expect(page.getByTestId("footer-disclaimer")).toContainText(
+      /không liên kết/i,
+    );
+    await expect(page.getByTestId("footer-disclaimer")).toContainText(
+      /chủ sở hữu bản quyền tương ứng/i,
     );
 
     const viText = await page.locator("body").innerText();
