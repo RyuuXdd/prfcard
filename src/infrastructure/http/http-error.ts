@@ -16,9 +16,13 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
 
   if (error instanceof CatalogError) {
     const status =
-      error.code === "DUPLICATE_TAG"
+      error.code === "DUPLICATE_TAG" ||
+      error.code === "HOLDER_CAPACITY_EXCEEDED" ||
+      error.code === "DUPLICATE_ALLOCATION_HOLDER"
         ? 409
-        : error.code === "TAG_NOT_FOUND" || error.code === "CARD_NOT_FOUND"
+        : error.code === "TAG_NOT_FOUND" ||
+            error.code === "CARD_NOT_FOUND" ||
+            error.code === "HOLDER_ACCOUNT_NOT_FOUND"
           ? 404
           : 400;
     return NextResponse.json(
@@ -29,7 +33,8 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
 
   if (error instanceof InventoryError) {
     const status =
-      error.code === "DUPLICATE_HOLDER_ACCOUNT"
+      error.code === "DUPLICATE_HOLDER_ACCOUNT" ||
+      error.code === "HOLDER_CAPACITY_EXCEEDED"
         ? 409
         : error.code === "HOLDER_ACCOUNT_NOT_FOUND" ||
             error.code === "PROFILE_CARD_NOT_FOUND" ||

@@ -14,6 +14,7 @@ export type GameServer = (typeof GAME_SERVERS)[number];
 export type ServerStockMap = Record<GameServer, number>;
 
 export const MAX_GIFTS_PER_CARD_INSTANCE = 3;
+export const MAX_CARDS_PER_HOLDER_ACCOUNT = 10;
 
 const LOWERCASE_TO_DISPLAY: Record<string, GameServer> = {
   asia: "Asia",
@@ -67,4 +68,8 @@ export function createEmptyServerStockMap(): ServerStockMap {
 
 export function getAvailableServers(stock: ServerStockMap): GameServer[] {
   return GAME_SERVERS.filter((server) => stock[server] > 0);
+}
+
+export function getTotalServerStock(stock: ServerStockMap): number {
+  return GAME_SERVERS.reduce((sum, server) => sum + Math.max(0, stock[server]), 0);
 }

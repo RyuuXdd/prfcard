@@ -18,7 +18,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
+import { getTotalServerStock } from "@/shared/domain/game-server";
 import {
   getPublicDiscordContactUrl,
   getPublicDiscordGalleryUrl,
@@ -42,6 +44,7 @@ export default async function ProfileCardDetailPage({
   const t = await getTranslations("catalog");
   const discordUrl = getPublicDiscordContactUrl(process.env);
   const galleryUrl = getPublicDiscordGalleryUrl(process.env);
+  const isOutOfStock = getTotalServerStock(card.serverStock) === 0;
 
   const deliverySteps = [
     {
@@ -73,29 +76,30 @@ export default async function ProfileCardDetailPage({
         </Link>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-7">
-          <Card className="overflow-hidden">
-            <div className="aspect-[16/9] w-full bg-muted">
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        <div className="space-y-6 lg:col-span-5">
+          <Card className="mx-auto max-w-[420px] overflow-hidden lg:mx-0 lg:max-w-none">
+            <div className="relative aspect-[1821/2685] w-full bg-muted">
               <img
                 src={card.previewImageUrl}
                 alt={card.title}
                 data-testid="detail-preview-image"
-                className="h-full w-full object-cover"
+                className={cn(
+                  "h-full w-full object-cover",
+                  isOutOfStock && "grayscale-[65%] contrast-[0.95]",
+                )}
               />
+              {isOutOfStock ? (
+                <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end p-3">
+                  <span className="rounded-full border border-white/15 bg-black/75 px-3 py-1 text-xs font-semibold tracking-wide text-white shadow-sm backdrop-blur-xs">
+                    {t("outOfStock")}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t("sellerNotesTitle")}</CardTitle>
-              <CardDescription className="whitespace-pre-line text-sm text-foreground/90">
-                {card.description || t("noDescription")}
-              </CardDescription>
-            </CardHeader>
-          </Card>
-
-          <Card>
+          <Card data-testid="detail-delivery-guide">
             <CardHeader className="pb-4">
               <CardTitle className="text-base">{t("deliveryHeading")}</CardTitle>
             </CardHeader>
@@ -124,7 +128,7 @@ export default async function ProfileCardDetailPage({
           </Card>
         </div>
 
-        <div className="space-y-6 lg:col-span-5">
+        <div className="space-y-6 lg:col-span-7">
           <Card>
             <CardHeader className="space-y-3">
               <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -173,6 +177,15 @@ export default async function ProfileCardDetailPage({
                 />
               </div>
             </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("sellerNotesTitle")}</CardTitle>
+              <CardDescription className="whitespace-pre-line text-sm text-foreground/90">
+                {card.description || t("noDescription")}
+              </CardDescription>
+            </CardHeader>
           </Card>
         </div>
       </div>

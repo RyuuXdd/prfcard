@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Globe, Menu, ShieldCheck, Sparkles } from "lucide-react";
+import { Globe, Menu, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { PageContainer } from "@/components/layout/page-container";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -78,19 +78,6 @@ export function StorefrontHeader() {
                     <span>{t("nav.catalog")}</span>
                   </Link>
                 </SheetClose>
-
-                <SheetClose asChild>
-                  <Link
-                    href="/seller"
-                    className="mt-2 inline-flex min-h-11 items-center gap-3 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ShieldCheck
-                      className="size-4 text-highlight"
-                      aria-hidden="true"
-                    />
-                    <span>{t("nav.sellerPortal")}</span>
-                  </Link>
-                </SheetClose>
               </nav>
             </SheetContent>
           </Sheet>
@@ -156,17 +143,6 @@ export function StorefrontHeader() {
           </div>
 
           <ThemeToggle />
-
-          <Link
-            href="/seller"
-            className="hidden h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <ShieldCheck
-              className="size-4 text-highlight"
-              aria-hidden="true"
-            />
-            <span>{t("nav.sellerPortal")}</span>
-          </Link>
         </nav>
       </PageContainer>
     </header>

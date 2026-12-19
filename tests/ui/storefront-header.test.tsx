@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe("StorefrontHeader", () => {
-  it("renders accessible showcase navigation without cart or order links and passes axe", async () => {
+  it("renders accessible showcase navigation, hides Seller Backoffice & e-commerce links, and passes axe", async () => {
     const { container } = render(
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
@@ -50,10 +50,10 @@ describe("StorefrontHeader", () => {
       "false",
     );
     expect(screen.getByTestId("theme-toggle")).toHaveAccessibleName();
-    expect(
-      screen.getByRole("link", { name: /Seller Backoffice/i }),
-    ).toHaveAttribute("href", "/seller");
 
+    expect(
+      screen.queryByRole("link", { name: /Owner Backoffice|Seller Backoffice/i }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId("header-cart-link")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("header-track-order-link"),

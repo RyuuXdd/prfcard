@@ -34,6 +34,13 @@ export async function DELETE(
   try {
     await createSellerAuthService().requireSeller(request.headers);
     const { id } = await context.params;
+    const permanent =
+      new URL(request.url).searchParams.get("permanent") === "true";
+    if (permanent) {
+      const result =
+        await createCatalogService().deleteProfileCardPermanently(id);
+      return NextResponse.json(result);
+    }
     const card = await createCatalogService().archiveProfileCard(id);
     return NextResponse.json({ card });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Walking skeleton: showcase shell & Seller auth", () => {
-  test("defaults to English even with Vietnamese Accept-Language, toggles EN/VI, omits e-commerce links, and exposes Discord contact + Gallery links", async ({
+  test("defaults to English, shows RyuuXdd attribution, hides Seller Backoffice link, toggles EN/VI, and exposes Discord contact + Gallery links", async ({
     browser,
   }) => {
     const context = await browser.newContext({ locale: "vi-VN" });
@@ -16,6 +16,14 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
       }),
     ).toBeVisible();
 
+    await expect(page.getByTestId("handcrafted-attribution")).toContainText(
+      "RyuuXdd",
+    );
+    await expect(
+      page.getByRole("link", { name: /Owner Backoffice|Seller Backoffice/i }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("footer-copyright")).toContainText("2026");
+    await expect(page.getByTestId("footer-disclaimer")).toBeVisible();
     await expect(page.getByTestId("header-cart-link")).toHaveCount(0);
     await expect(page.getByTestId("header-track-order-link")).toHaveCount(0);
     await expect(page.getByTestId("header-account-link")).toHaveCount(0);
@@ -47,6 +55,9 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
         name: /Danh mục Profile Card/i,
       }),
     ).toBeVisible();
+    await expect(page.getByTestId("handcrafted-attribution")).toContainText(
+      "RyuuXdd",
+    );
 
     const viText = await page.locator("body").innerText();
     expect(viText).not.toMatch(/Epic Seven/i);
@@ -63,7 +74,6 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
       }),
     ).toBeVisible();
 
-    // Discontinued e-commerce endpoints return 404
     const cartRes = await page.request.get("/cart");
     expect(cartRes.status()).toBe(404);
     const webhookRes = await page.request.post("/api/webhooks/vietqr", {
@@ -74,7 +84,7 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
     await context.close();
   });
 
-  test("blocks unauthenticated Seller backoffice access, rejects public sign-up, and supports Seller sign-in & sign-out", async ({
+  test("allows direct /seller URL access, rejects public sign-up, and supports Seller sign-in & sign-out", async ({
     page,
   }) => {
     const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
@@ -101,7 +111,7 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
     const apiResponse = await page.request.get("/api/seller/session");
     expect(apiResponse.status()).toBe(401);
 
-    await page.getByLabel(/Seller Email/i).fill(email!);
+    await page.getByLabel(/Owner Email/i).fill(email!);
     await page.getByLabel(/Password/i).fill(password!);
     await page.getByRole("button", { name: /Sign In/i }).click();
 

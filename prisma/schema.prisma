@@ -96,6 +96,7 @@ model Tag {
 
 model ProfileCard {
   id              String           @id @default(cuid())
+  codeNumber      Int              @unique @default(autoincrement())
   slug            String           @unique
   title           String
   description     String           @default("")

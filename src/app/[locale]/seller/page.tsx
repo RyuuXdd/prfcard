@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -22,6 +23,13 @@ import { createSellerAuthService } from "@/modules/identity/auth";
 import { createInventoryService } from "@/modules/inventory/inventory.factory";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function SellerBackofficePage({
   params,
@@ -49,17 +57,16 @@ export default async function SellerBackofficePage({
 
   const catalog = createCatalogService();
   const inventory = createInventoryService();
-  const [cards, tags, holderAccounts, cardInstances] = await Promise.all([
+  const [cards, tags, holderAccounts] = await Promise.all([
     catalog.listSellerProfileCards({ includeArchived: true }),
     catalog.listTags(),
-    inventory.listHolderAccounts({ includeArchived: true }),
-    inventory.listCardInstances({ includeArchived: true }),
+    inventory.listHolderAccounts({ includeArchived: false }),
   ]);
 
   const t = await getTranslations("seller");
 
   return (
-    <PageShell maxWidth="5xl" showFooter={false}>
+    <PageShell maxWidth="6xl" showFooter={false}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <StatusBadge
@@ -104,7 +111,6 @@ export default async function SellerBackofficePage({
         initialCards={cards}
         initialTags={tags}
         initialHolderAccounts={holderAccounts}
-        initialCardInstances={cardInstances}
         initialTab={initialTab}
       />
     </PageShell>

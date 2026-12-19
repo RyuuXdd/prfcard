@@ -15,6 +15,7 @@ import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import {
   catalogQuerySchema,
   type CatalogSort,
+  type CatalogStockFilter,
 } from "@/modules/catalog/catalog.schemas";
 import {
   getPublicDiscordContactUrl,
@@ -32,6 +33,7 @@ export default async function StorefrontHomePage({
     q?: string;
     tag?: string;
     server?: string;
+    stock?: string;
     sort?: string;
   }>;
 }) {
@@ -51,6 +53,10 @@ export default async function StorefrontHomePage({
     typeof resolvedSearch.server === "string"
       ? resolvedSearch.server.trim().slice(0, 20)
       : "";
+  const rawStock =
+    typeof resolvedSearch.stock === "string"
+      ? resolvedSearch.stock.trim().slice(0, 20)
+      : "";
   const rawSort =
     typeof resolvedSearch.sort === "string"
       ? resolvedSearch.sort.trim().slice(0, 20)
@@ -60,6 +66,7 @@ export default async function StorefrontHomePage({
     q: rawQ,
     tagSlug: rawTag,
     server: rawServer,
+    stock: rawStock,
     sort: rawSort,
   });
   const invalidServerFilter =
@@ -68,6 +75,9 @@ export default async function StorefrontHomePage({
   const q = parsedQuery.success ? (parsedQuery.data.q ?? "") : rawQ;
   const tagSlug = parsedQuery.success ? (parsedQuery.data.tagSlug ?? "") : "";
   const server = parsedQuery.success ? (parsedQuery.data.server ?? "") : "";
+  const stock: CatalogStockFilter = parsedQuery.success
+    ? parsedQuery.data.stock
+    : "all";
   const sort: CatalogSort = parsedQuery.success
     ? parsedQuery.data.sort
     : "newest";
@@ -80,6 +90,7 @@ export default async function StorefrontHomePage({
           q,
           tagSlug,
           server: server || undefined,
+          stock,
           sort,
         }),
     catalog.listTags(),
@@ -102,6 +113,7 @@ export default async function StorefrontHomePage({
         initialQuery={q}
         initialTagSlug={tagSlug}
         initialServer={server}
+        initialStock={stock}
         initialSort={sort}
       />
 

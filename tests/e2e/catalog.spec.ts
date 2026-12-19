@@ -1,11 +1,11 @@
 import sharp from "sharp";
 import { expect, test } from "@playwright/test";
 
-async function makeSamplePngBuffer(): Promise<Buffer> {
+async function makePortraitPngBuffer(): Promise<Buffer> {
   return sharp({
     create: {
-      width: 640,
-      height: 360,
+      width: 364,
+      height: 537,
       channels: 4,
       background: { r: 35, g: 20, b: 85, alpha: 1 },
     },
@@ -14,8 +14,8 @@ async function makeSamplePngBuffer(): Promise<Buffer> {
     .toBuffer();
 }
 
-test.describe("Showcase Catalog, Watermarking, Dropdown Filtering & Discord CTA E2E", () => {
-  test("Seller manages Tags & Profile Cards (create, edit, archive, restore) and visitor searches, filters via dropdowns, sorts, and views Discord CTAs in EN/VI", async ({
+test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Request Refill E2E", () => {
+  test("Seller creates auto-coded XDD card via modal with inline + tags & server/holder, tests In-Stock/Out-of-Stock + Request Refill + Refill modal, and hard-deletes cleanly", async ({
     page,
   }) => {
     const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
@@ -24,169 +24,164 @@ test.describe("Showcase Catalog, Watermarking, Dropdown Filtering & Discord CTA 
     expect(password).toBeTruthy();
 
     const suffix = Date.now().toString().slice(-6);
-    const globalTagInitial = `GlobalTag${suffix}`;
-    const globalTagRenamed = `RenamedTag${suffix}`;
-    const cardTitle = `Luna Cyber ${suffix}`;
-    const updatedCardTitle = `Luna Cyber DX ${suffix}`;
-    const inlineTag = `Dragon${suffix}`;
-    const cardSlug = `luna-cyber-${suffix}`;
-    const updatedCardSlug = `luna-cyber-dx-${suffix}`;
-    const tagSlug = `dragon${suffix}`;
+    const keepTag = `KeepTag${suffix}`;
+    const discardTag = `DiscardTag${suffix}`;
+    const keepTagSlug = `keeptag${suffix}`;
+    const discardTagSlug = `discardtag${suffix}`;
+    const holderIgn = `E2EAsia${suffix}`;
+    const uniqueNote = `Handcrafted E2E Note ${suffix}`;
 
-    // 1. Seller signs in
+    // 1. Owner signs in directly at /seller/login
     await page.goto("/seller/login");
-    await page.getByLabel(/Seller Email/i).fill(email!);
+    await page.getByLabel(/Owner Email/i).fill(email!);
     await page.getByLabel(/Password/i).fill(password!);
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/seller$/, { timeout: 15_000 });
 
-    // 2. Global Tag CRUD (create -> rename -> delete)
-    await page.getByTestId("seller-tab-tags").click();
-    await page.getByTestId("new-tag-input").fill(globalTagInitial);
-    await page.getByTestId("add-tag-btn").click();
-    await expect(
-      page.getByText(globalTagInitial, { exact: true }),
-    ).toBeVisible();
+    // 2. Open Create Profile Card modal (no title input — sequential XDD-xxx code)
+    await page.getByTestId("open-create-card-btn").click();
+    await expect(page.getByTestId("seller-card-form-dialog")).toBeVisible();
 
-    const globalTagSlug = `globaltag${suffix}`;
-    const renamedTagSlug = `renamedtag${suffix}`;
-    const tagRow = page.getByTestId(`tag-row-${globalTagSlug}`);
-    await tagRow.getByRole("button", { name: /Edit/i }).click();
-    await tagRow.getByRole("textbox").fill(globalTagRenamed);
-    await tagRow.getByRole("button", { name: /Save/i }).click();
-    await expect(
-      page.getByText(globalTagRenamed, { exact: true }),
-    ).toBeVisible();
-
-    const renamedRow = page.getByTestId(`tag-row-${renamedTagSlug}`);
-    await renamedRow.getByRole("button", { name: /Delete/i }).click();
-    await expect(
-      page.getByText(globalTagRenamed, { exact: true }),
-    ).toHaveCount(0);
-
-    // 3. Seller uploads Profile Card with PNG preview + inline Tag
-    await page.getByTestId("seller-tab-cards").click();
-    const rawPng = await makeSamplePngBuffer();
-    await page.getByTestId("card-title-input").fill(cardTitle);
+    const rawPng = await makePortraitPngBuffer();
     await page.getByTestId("card-price-usd-input").fill("18");
     await page.getByTestId("card-price-vnd-input").fill("320000");
+    await page.getByTestId("card-description-input").fill(uniqueNote);
+
+    // Inline + Tag creator: add tag -> + New tag stays available -> add duplicate (warn) -> add 2nd tag -> remove with x inside pill
+    await page.getByTestId("inline-tag-add-btn").click();
+    await page.getByTestId("inline-tag-input").fill(keepTag);
+    await page.getByTestId("inline-tag-input").press("Enter");
+    await expect(page.getByTestId(`pending-inline-tag-${keepTagSlug}`)).toBeVisible();
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeVisible();
+
+    await page.getByTestId("inline-tag-add-btn").click();
+    await page.getByTestId("inline-tag-input").fill(keepTag);
+    await page.getByTestId("inline-tag-input").press("Enter");
+    await expect(page.getByTestId("inline-tag-duplicate-notice")).toBeVisible();
+
+    await page.getByTestId("inline-tag-input").fill(discardTag);
+    await page.getByTestId("inline-tag-input").press("Enter");
+    await expect(page.getByTestId(`pending-inline-tag-${discardTagSlug}`)).toBeVisible();
+    await expect(page.getByTestId("inline-tag-add-btn")).toBeVisible();
+
+    await page.getByTestId(`remove-inline-tag-${discardTagSlug}`).click();
+    await expect(page.getByTestId(`pending-inline-tag-${discardTagSlug}`)).toHaveCount(0);
+
+    // Toggle Asia server ON (default stock 3) & enter new Holder IGN
+    await page.getByTestId("card-server-toggle-asia").click();
+    await expect(page.getByTestId("alloc-stock-input-asia-0")).toHaveValue("3");
     await page
-      .getByTestId("card-description-input")
-      .fill("Exclusive pre-made Profile Card.");
-    await page.getByTestId("card-inline-tags-input").fill(inlineTag);
+      .getByTestId("alloc-holder-select-asia-0")
+      .selectOption("__new__");
+    await page.getByTestId("alloc-holder-ign-asia-0").fill(holderIgn);
+
     await page.getByTestId("card-image-input").setInputFiles({
-      name: "preview.png",
+      name: "portrait.png",
       mimeType: "image/png",
       buffer: rawPng,
     });
     await page.getByTestId("card-submit-btn").click();
 
-    await expect(page.getByTestId(`seller-card-${cardSlug}`)).toBeVisible({
+    await expect(page.getByTestId("seller-card-form-dialog")).toHaveCount(0, {
       timeout: 15_000,
     });
 
-    // 4. Seller edits Profile Card title and prices
-    await page
-      .getByTestId(`seller-card-${cardSlug}`)
-      .getByRole("button", { name: /Edit/i })
-      .click();
-    await page.getByTestId("card-title-input").fill(updatedCardTitle);
-    await page.getByTestId("card-price-usd-input").fill("20");
-    await page.getByTestId("card-price-vnd-input").fill("350000");
-    await page.getByTestId("card-submit-btn").click();
+    // Find our newly created XDD-xxx card via seller search by unique note
+    await page.getByTestId("seller-search-input").fill(uniqueNote);
+    const createdCardEl = page.locator('[data-testid^="seller-card-xdd-"]').first();
+    await expect(createdCardEl).toBeVisible();
+    const cardTestId = await createdCardEl.getAttribute("data-testid");
+    const cardSlug = cardTestId!.replace("seller-card-", "");
+    const cardCode = cardSlug.toUpperCase();
+    expect(cardCode).toMatch(/^XDD-\d{3,}$/);
 
-    await expect(
-      page.getByTestId(`seller-card-${updatedCardSlug}`),
-    ).toBeVisible({ timeout: 15_000 });
+    // Verify discarded tag was NEVER persisted in Tags tab
+    await page.getByTestId("seller-tab-tags").click();
+    await expect(page.getByTestId(`tag-row-${keepTagSlug}`)).toBeVisible();
+    await expect(page.getByTestId(`tag-row-${discardTagSlug}`)).toHaveCount(0);
 
-    // 5. Visitor browses showcase (EN default), verifies updated dual prices without ≈
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const gridCard = page.getByTestId(`catalog-card-${updatedCardSlug}`);
+    // 3. Public homepage: appears in In-Stock section, dual prices, watermarked detail image
+    await page.goto(`/?q=${encodeURIComponent(cardCode)}`, {
+      waitUntil: "networkidle",
+    });
+    const main = page.getByRole("main");
+    await expect(main.getByTestId("catalog-instock-section")).toBeVisible();
+    const gridCard = main.getByTestId(`catalog-card-${cardSlug}`);
     await expect(gridCard).toBeVisible();
-    await expect(gridCard.getByTestId("price-usd")).toHaveText("$20");
-    await expect(gridCard.getByTestId("price-vnd")).toHaveText("350,000 VND");
-    expect(await gridCard.textContent()).not.toContain("≈");
+    await expect(gridCard.getByTestId("price-usd")).toHaveText("$18");
+    await expect(gridCard.getByTestId("price-vnd")).toHaveText("320,000 VND");
 
-    // Search by keyword
-    await page.getByTestId("catalog-search-input").fill(updatedCardTitle);
-    await page.getByTestId("catalog-search-btn").click();
-    await expect(page).toHaveURL(/q=/);
+    // Open detail page -> in-stock CTA is Contact Owner on Discord, delivery guide includes UID & donation, watermarked image serves cleanly
+    await gridCard.click();
+    await expect(page).toHaveURL(new RegExp(`/cards/${cardSlug}$`));
     await expect(
-      page.getByTestId(`catalog-card-${updatedCardSlug}`),
-    ).toBeVisible();
-
-    // Switch to VI and verify identical dual prices
-    await page.getByTestId("locale-switch-vi").click();
-    await expect(page).toHaveURL(/\/vi/);
-    const viCard = page.getByTestId(`catalog-card-${updatedCardSlug}`);
-    await expect(viCard.getByTestId("price-usd")).toHaveText("$20");
-    await expect(viCard.getByTestId("price-vnd")).toHaveText("350,000 VND");
-    expect(await viCard.textContent()).not.toContain("≈");
-
-    // Filter by inline Tag & sort via dropdowns
-    await page.getByTestId("catalog-tag-select").selectOption(tagSlug);
-    await expect(page).toHaveURL(new RegExp(`tag=${tagSlug}`));
-    await expect(
-      page.getByTestId(`catalog-card-${updatedCardSlug}`),
-    ).toBeVisible();
-
-    await page.getByTestId("catalog-sort-select").selectOption("price_desc");
-    await expect(page).toHaveURL(/sort=price_desc/);
-
-    // Open detail page and verify dual prices, Discord CTAs, Copy button & watermarked WebP image
-    await page.getByTestId(`catalog-card-${updatedCardSlug}`).click();
-    await expect(page).toHaveURL(new RegExp(`/cards/${updatedCardSlug}$`));
-    await expect(page.getByTestId("price-usd")).toHaveText("$20");
-    await expect(page.getByTestId("price-vnd")).toHaveText("350,000 VND");
-    expect(await page.locator("main").textContent()).not.toContain("≈");
-
-    await expect(page.getByTestId("copy-card-details-btn")).toBeVisible();
-    await expect(page.getByTestId("detail-discord-contact-link")).toHaveAttribute(
-      "href",
-      "https://discord.com/users/664009119006720020",
+      main.getByTestId("detail-discord-contact-link"),
+    ).toContainText(/Contact Owner on Discord/i);
+    await expect(main.getByTestId("detail-delivery-guide")).toContainText(
+      /UID/i,
     );
-    await expect(page.getByTestId("detail-discord-gallery-link")).toHaveAttribute(
-      "href",
-      "https://discord.gg/gBqkQa8VV",
+    await expect(main.getByTestId("detail-delivery-guide")).toContainText(
+      /donation/i,
     );
-
-    const imgSrc = await page
+    const imgSrc = await main
       .getByTestId("detail-preview-image")
       .getAttribute("src");
     expect(imgSrc).toMatch(/^\/api\/media\/cards\/.+\.webp$/);
-
     const mediaRes = await page.request.get(imgSrc!);
     expect(mediaRes.status()).toBe(200);
     expect(mediaRes.headers()["content-type"]).toBe("image/webp");
-    const servedBytes = Buffer.from(await mediaRes.body());
-    expect(servedBytes.equals(rawPng)).toBe(false);
 
-    // 6. Seller soft-deletes (archives), restores, and archives the Profile Card
-    await page.goto("/seller");
-    await page.getByTestId(`archive-card-${updatedCardSlug}`).click();
+    // 4. Seller sets Asia stock to 0 via Edit modal -> card moves to Out-of-Stock section & detail shows Request Refill
+    await page.goto("/seller", { waitUntil: "networkidle" });
+    await main.getByTestId(`edit-card-${cardSlug}`).click();
+    await expect(page.getByTestId("seller-card-form-dialog")).toBeVisible();
+    await page.getByTestId("alloc-stock-input-asia-0").fill("0");
+    await page.getByTestId("card-submit-btn").click();
+    await expect(page.getByTestId("seller-card-form-dialog")).toHaveCount(0);
+
+    await page.goto(`/?q=${encodeURIComponent(cardCode)}`, {
+      waitUntil: "networkidle",
+    });
+    await expect(main.getByTestId("catalog-outofstock-section")).toBeVisible();
     await expect(
-      page.getByTestId(`restore-card-${updatedCardSlug}`),
+      main.getByTestId(`out-of-stock-overlay-${cardSlug}`),
     ).toBeVisible();
 
-    await page.getByTestId(`restore-card-${updatedCardSlug}`).click();
+    await page.goto(`/cards/${cardSlug}`, { waitUntil: "networkidle" });
     await expect(
-      page.getByTestId(`archive-card-${updatedCardSlug}`),
+      main.getByTestId("detail-discord-contact-link"),
+    ).toContainText(/Request Refill/i);
+
+    // 5. Seller clicks Refill (3) -> pops Edit modal pre-filled with 3 -> adjusts price to $20 -> saves -> back in In-Stock!
+    await page.goto("/seller", { waitUntil: "networkidle" });
+    await main.getByTestId(`refill-card-${cardSlug}`).click();
+    await expect(page.getByTestId("seller-card-form-dialog")).toBeVisible();
+    await expect(page.getByTestId("alloc-stock-input-asia-0")).toHaveValue("3");
+    await page.getByTestId("card-price-usd-input").fill("20");
+    await page.getByTestId("card-submit-btn").click();
+    await expect(page.getByTestId("seller-card-form-dialog")).toHaveCount(0);
+    await expect(
+      main
+        .getByTestId("seller-instock-section")
+        .getByTestId(`seller-card-${cardSlug}`),
     ).toBeVisible();
 
-    await page.getByTestId(`archive-card-${updatedCardSlug}`).click();
-    await expect(
-      page.getByTestId(`archive-card-${updatedCardSlug}`),
-    ).toHaveCount(0);
+    // 6. Cleanup via Permanent Hard Delete + delete test tag (keeps dev DB spotless!)
+    await main.getByTestId(`delete-card-${cardSlug}`).click();
+    await expect(page.getByTestId("delete-card-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-card-btn").click();
+    await expect(page.getByTestId(`seller-card-${cardSlug}`)).toHaveCount(0);
 
-    // 7. Archived card disappears from public showcase and detail returns 404
-    await page.goto("/");
-    await expect(
-      page.getByTestId(`catalog-card-${updatedCardSlug}`),
-    ).toHaveCount(0);
-    const archivedDetailRes = await page.request.get(
-      `/api/catalog/cards/${updatedCardSlug}`,
-    );
-    expect(archivedDetailRes.status()).toBe(404);
+    // Orphan holder created with card was automatically removed
+    await page.getByTestId("seller-tab-holders").click();
+    await expect(page.getByTestId(`holder-row-${holderIgn}`)).toHaveCount(0);
+
+    // Clean up test tag
+    await page.getByTestId("seller-tab-tags").click();
+    await page
+      .getByTestId(`tag-row-${keepTagSlug}`)
+      .getByRole("button", { name: /Delete/i })
+      .click();
+    await expect(page.getByTestId(`tag-row-${keepTagSlug}`)).toHaveCount(0);
   });
 });

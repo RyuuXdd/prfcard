@@ -5,7 +5,7 @@ A single-seller **Profile Card** showcase and catalog website where visitors bro
 ## Language
 
 **Profile Card**:
-A single pre-made profile card design listed by the **Seller** with a watermarked preview, description, **Tags**, and independent fixed reference prices (**International** USD and domestic **VND**), whose availability on each **Game Server** is determined by its active **Card Instances**.
+A single handcrafted pre-made profile card design by **RyuuXdd** identified by a sequential auto-generated code (e.g., `XDD-001`), with a portrait (`1821 × 2685`) watermarked preview, seller notes, **Tags**, and independent fixed reference prices (**International** USD and domestic **VND**), whose availability on each **Game Server** is determined by its active **Card Instances**.
 _Avoid_: Product, item, template, listing
 
 **Tag**:
@@ -37,5 +37,5 @@ Replenishing **Card Instance** stock (by recreating the **Profile Card** inside 
 _Avoid_: Restock, reset
 
 **Holder Account**:
-One of the **Seller**'s in-game accounts on a **Game Server** that holds one or more **Card Instances**. Its in-game name is never shown publicly on the showcase and is shared privately by the **Seller** on Discord during a purchase.
+One of the **Seller**'s in-game accounts on a **Game Server** created alongside a **Profile Card** and holding up to **10** **Card Instances**. Its In-Stock / Out-of-Stock status is derived from its attached cards, it is automatically removed if its last card is hard-deleted, and its in-game name is never shown publicly on the showcase.
 _Avoid_: Seller IGN, mule account, alt account

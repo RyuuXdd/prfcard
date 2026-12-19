@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ArrowLeft, Shield } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -14,6 +15,13 @@ import { Link, redirect } from "@/i18n/navigation";
 import { createSellerAuthService } from "@/modules/identity/auth";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function SellerLoginPage({
   params,

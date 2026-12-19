@@ -17,7 +17,7 @@ import "../globals.css";
 export const metadata: Metadata = {
   title: "prfcard — Profile Card Showcase",
   description:
-    "Browse pre-made Profile Cards across Asia, Global, Japan, Europe, Korea, and Foundry, and contact the Seller directly on Discord.",
+    "Browse handcrafted Profile Cards by RyuuXdd across Asia, Global, Japan, Europe, Korea, and Foundry, and contact the Owner directly on Discord.",
 };
 
 export function generateStaticParams() {

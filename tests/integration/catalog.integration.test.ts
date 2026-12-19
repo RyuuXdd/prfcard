@@ -11,8 +11,8 @@ import { resetStorefrontTables } from "./helpers/reset-db";
 async function makePng(r: number, g: number, b: number): Promise<Buffer> {
   return sharp({
     create: {
-      width: 480,
-      height: 270,
+      width: 364,
+      height: 537,
       channels: 4,
       background: { r, g, b, alpha: 1 },
     },
@@ -21,7 +21,7 @@ async function makePng(r: number, g: number, b: number): Promise<Buffer> {
     .toBuffer();
 }
 
-describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermark)", () => {
+describe("Catalog, Sequential Codes, Holder Capacity & Hard Delete (real PostgreSQL)", () => {
   let db: DatabaseConnection;
   let storage: InMemoryStorageFake;
   let clock: FakeClock;
@@ -69,60 +69,106 @@ describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermar
     expect(await service.listTags()).toHaveLength(0);
   });
 
-  it("creates Profile Cards with automatic watermarked previews, independent prices, and inline Tags", async () => {
+  it("auto-generates sequential XDD-001 codes, stores watermarked previews, creates card-bound Holders, and never leaks Holder IGN publicly", async () => {
     const existingTag = await service.createTag({ name: "Waifu" });
     const rawImage = await makePng(30, 30, 70);
 
-    const card = await service.createProfileCard(
+    const card1 = await service.createProfileCard(
       {
-        title: "Belian Neon Cyber",
-        description: "Hand-crafted Epic Seven card.",
+        description: "Handcrafted card.",
         priceUsdCents: 1800,
         priceVnd: 320000,
         tagIds: [existingTag.id],
         newTagNames: ["Mecha", "Boss"],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "SecretAsiaHolder",
+            remainingGifts: 3,
+          },
+          {
+            gameServer: "Foundry",
+            holderInGameName: "SecretFoundryHolder",
+            remainingGifts: 1,
+          },
+        ],
       },
       rawImage,
     );
 
-    expect(card.priceUsdCents).toBe(1800);
-    expect(card.priceVnd).toBe(320000);
-    expect(card.tags.map((t) => t.name).sort()).toEqual([
+    expect(card1.codeNumber).toBe(1);
+    expect(card1.title).toBe("XDD-001");
+    expect(card1.slug).toBe("xdd-001");
+    expect(card1.serverStock.Asia).toBe(3);
+    expect(card1.serverStock.Foundry).toBe(1);
+    expect(card1.instances).toHaveLength(2);
+    expect(card1.tags.map((t) => t.name).sort()).toEqual([
       "Boss",
       "Mecha",
       "Waifu",
     ]);
 
-    // Verify ONLY the watermarked image is stored (never the unwatermarked original)
-    const stored = await storage.get(card.previewImageKey);
+    const stored = await storage.get(card1.previewImageKey);
     expect(stored).not.toBeNull();
     expect(stored!.contentType).toBe("image/webp");
     expect(stored!.body.equals(rawImage)).toBe(false);
 
     const publicList = await service.listPublicProfileCards({});
     expect(publicList).toHaveLength(1);
-    expect(publicList[0]?.slug).toBe(card.slug);
+    expect(publicList[0]?.title).toBe("XDD-001");
+    expect(publicList[0]?.instances).toBeUndefined();
+    expect(JSON.stringify(publicList)).not.toContain("SecretAsiaHolder");
+    expect(JSON.stringify(publicList)).not.toContain("SecretFoundryHolder");
   });
 
-  it("updates Profile Card metadata, replaces preview image safely, and soft-deletes (archives) without losing DB rows", async () => {
+  it("updates card metadata/allocations while keeping XDD code immutable, supports Archive/Restore, and prunes orphaned Holders on Hard Delete", async () => {
     const originalImg = await makePng(40, 20, 60);
-    const created = await service.createProfileCard(
+    const card1 = await service.createProfileCard(
       {
-        title: "Arbiter Vildred",
         description: "Original note",
         priceUsdCents: 1200,
         priceVnd: 200000,
         tagIds: [],
         newTagNames: ["Dark"],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "SharedAsiaHolder",
+            remainingGifts: 3,
+          },
+          {
+            gameServer: "Japan",
+            holderInGameName: "ExclusiveJapanHolder",
+            remainingGifts: 2,
+          },
+        ],
       },
       originalImg,
     );
 
+    const card2 = await service.createProfileCard(
+      {
+        description: "Second card sharing Asia holder",
+        priceUsdCents: 1400,
+        priceVnd: 220000,
+        tagIds: [],
+        newTagNames: [],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "SharedAsiaHolder",
+            remainingGifts: 2,
+          },
+        ],
+      },
+      originalImg,
+    );
+    expect(card2.title).toBe("XDD-002");
+
     const replacementImg = await makePng(80, 10, 40);
     const updated = await service.updateProfileCard(
-      created.id,
+      card1.id,
       {
-        title: "Arbiter Vildred Deluxe",
         description: "Updated note",
         priceUsdCents: 1500,
         priceVnd: 260000,
@@ -132,153 +178,221 @@ describe("Catalog & Tags service (real PostgreSQL + Storage fake + real Watermar
       replacementImg,
     );
 
-    expect(updated.title).toBe("Arbiter Vildred Deluxe");
+    expect(updated.title).toBe("XDD-001");
+    expect(updated.slug).toBe("xdd-001");
     expect(updated.priceUsdCents).toBe(1500);
     expect(updated.priceVnd).toBe(260000);
-    expect(updated.previewImageKey).not.toBe(created.previewImageKey);
-    expect(await storage.get(created.previewImageKey)).toBeNull();
+    expect(await storage.get(card1.previewImageKey)).toBeNull();
     expect(await storage.get(updated.previewImageKey)).not.toBeNull();
 
+    // Archive -> hidden publicly -> Restore -> visible again
     clock.advanceByMs(60_000);
-    const archived = await service.archiveProfileCard(created.id);
-    expect(archived.archivedAt?.toISOString()).toBe("2026-12-06T12:01:00.000Z");
+    await service.archiveProfileCard(card1.id);
+    expect(await service.getPublicProfileCardBySlug("xdd-001")).toBeNull();
 
-    // Disappears from public storefront, remains intact in PostgreSQL
-    expect(await service.listPublicProfileCards({})).toHaveLength(0);
-    expect(await service.getPublicProfileCardBySlug(created.slug)).toBeNull();
-
-    const sellerAll = await service.listSellerProfileCards({
-      includeArchived: true,
-    });
-    expect(sellerAll).toHaveLength(1);
-    expect(sellerAll[0]?.archivedAt).not.toBeNull();
-
-    // Restore makes the card visible publicly again
     clock.advanceByMs(60_000);
-    const restored = await service.restoreProfileCard(created.id);
+    const restored = await service.restoreProfileCard(card1.id);
     expect(restored.archivedAt).toBeNull();
-    expect(await service.listPublicProfileCards({})).toHaveLength(1);
-    expect(await service.getPublicProfileCardBySlug(restored.slug)).not.toBeNull();
-  });
+    expect(await service.getPublicProfileCardBySlug("xdd-001")).not.toBeNull();
 
-  it("filters public Profile Cards by Tag and safe search query without SQL injection", async () => {
-    const img = await makePng(15, 35, 55);
-    await service.createProfileCard(
+    // Hard Delete card1: removes ExclusiveJapanHolder (0 cards left), keeps SharedAsiaHolder (still has card2), and removes image
+    const deleteResult = await service.deleteProfileCardPermanently(card1.id);
+    expect(deleteResult.deletedId).toBe(card1.id);
+    expect(deleteResult.removedHolderAccountIds).toHaveLength(1);
+    expect(await storage.get(updated.previewImageKey)).toBeNull();
+
+    const remainingHolders = await db.prisma.holderAccount.findMany();
+    expect(remainingHolders.map((h) => h.inGameName)).toEqual([
+      "SharedAsiaHolder",
+    ]);
+
+    // Next created card does NOT reuse XDD-001 — gets XDD-003
+    const card3 = await service.createProfileCard(
       {
-        title: "Cermia Golden Flame",
-        description: "Fire warrior design",
+        description: "Third card",
         priceUsdCents: 1000,
-        priceVnd: 180000,
+        priceVnd: 150000,
         tagIds: [],
-        newTagNames: ["Fire", "Knight"],
+        newTagNames: [],
       },
-      img,
+      originalImg,
     );
-    await service.createProfileCard(
-      {
-        title: "Luna Frost Spear",
-        description: "Ice dragon design",
-        priceUsdCents: 1400,
-        priceVnd: 240000,
-        tagIds: [],
-        newTagNames: ["Ice"],
-      },
-      img,
-    );
-
-    const iceOnly = await service.listPublicProfileCards({ tagSlug: "ice" });
-    expect(iceOnly).toHaveLength(1);
-    expect(iceOnly[0]?.title).toBe("Luna Frost Spear");
-
-    const searchFlame = await service.listPublicProfileCards({ q: "flame" });
-    expect(searchFlame).toHaveLength(1);
-    expect(searchFlame[0]?.title).toBe("Cermia Golden Flame");
-
-    // SQL injection attempt is parameterized safely and leaves rows intact
-    const sqliResult = await service.listPublicProfileCards({
-      q: "'; DROP TABLE profile_card; --",
-    });
-    expect(sqliResult).toHaveLength(0);
-    expect(await db.prisma.profileCard.count()).toBe(2);
+    expect(card3.title).toBe("XDD-003");
   });
 
-  it("sorts public Profile Cards by newest, oldest, price_asc, and price_desc", async () => {
+  it("enforces the maximum of 10 Profile Cards per Holder Account", async () => {
+    const img = await makePng(25, 45, 75);
+    for (let i = 0; i < 10; i++) {
+      await service.createProfileCard(
+        {
+          description: `Card #${i + 1}`,
+          priceUsdCents: 1000,
+          priceVnd: 150000,
+          tagIds: [],
+          newTagNames: [],
+          allocations: [
+            {
+              gameServer: "Asia",
+              holderInGameName: "MaxCapacityHolder",
+              remainingGifts: 3,
+            },
+          ],
+        },
+        img,
+      );
+    }
+
+    await expect(
+      service.createProfileCard(
+        {
+          description: "Card #11 should fail",
+          priceUsdCents: 1000,
+          priceVnd: 150000,
+          tagIds: [],
+          newTagNames: [],
+          allocations: [
+            {
+              gameServer: "Asia",
+              holderInGameName: "MaxCapacityHolder",
+              remainingGifts: 3,
+            },
+          ],
+        },
+        img,
+      ),
+    ).rejects.toMatchObject({
+      name: "CatalogError",
+      code: "HOLDER_CAPACITY_EXCEEDED",
+    });
+  });
+
+  it("filters public cards by stock status (including Server + Out of Stock) and sorts by newest, oldest, price_asc, and price_desc", async () => {
     const img = await makePng(20, 40, 60);
-    await service.createProfileCard(
+    const cardA = await service.createProfileCard(
       {
-        title: "Card A Mid",
-        description: "",
+        description: "Fire warrior design",
         priceUsdCents: 1500,
         priceVnd: 250000,
         tagIds: [],
-        newTagNames: [],
+        newTagNames: ["Fire"],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "FilterAsiaHolder",
+            remainingGifts: 2,
+          },
+        ],
       },
       img,
     );
     clock.advanceByMs(60_000);
-    await service.createProfileCard(
+    const cardB = await service.createProfileCard(
       {
-        title: "Card B Cheap",
-        description: "",
+        description: "Ice dragon design",
         priceUsdCents: 1000,
         priceVnd: 180000,
         tagIds: [],
-        newTagNames: [],
+        newTagNames: ["Ice"],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "FilterAsiaHolder",
+            remainingGifts: 0,
+          },
+        ],
       },
       img,
     );
     clock.advanceByMs(60_000);
-    await service.createProfileCard(
+    const cardC = await service.createProfileCard(
       {
-        title: "Card C Expensive",
-        description: "",
+        description: "Foundry mecha design",
         priceUsdCents: 2500,
         priceVnd: 450000,
         tagIds: [],
-        newTagNames: [],
+        newTagNames: ["Ice"],
+        allocations: [
+          {
+            gameServer: "Foundry",
+            holderInGameName: "FilterFoundryHolder",
+            remainingGifts: 3,
+          },
+        ],
       },
       img,
     );
 
-    const newest = await service.listPublicProfileCards({ sort: "newest" });
-    expect(newest.map((c) => c.title)).toEqual([
-      "Card C Expensive",
-      "Card B Cheap",
-      "Card A Mid",
-    ]);
+    // Stock filters across all servers
+    expect(
+      (await service.listPublicProfileCards({ stock: "in_stock" })).map(
+        (c) => c.id,
+      ),
+    ).toEqual([cardC.id, cardA.id]);
+    expect(
+      (await service.listPublicProfileCards({ stock: "out_of_stock" })).map(
+        (c) => c.id,
+      ),
+    ).toEqual([cardB.id]);
 
-    const oldest = await service.listPublicProfileCards({ sort: "oldest" });
-    expect(oldest.map((c) => c.title)).toEqual([
-      "Card A Mid",
-      "Card B Cheap",
-      "Card C Expensive",
-    ]);
+    // Combined Server=Asia + Out of Stock returns every card with Asia === 0 (cardB and cardC)
+    expect(
+      (
+        await service.listPublicProfileCards({
+          server: "Asia",
+          stock: "out_of_stock",
+        })
+      ).map((c) => c.id),
+    ).toEqual([cardC.id, cardB.id]);
 
-    const priceAsc = await service.listPublicProfileCards({
-      sort: "price_asc",
+    // Combined Server=Asia + In Stock returns only cardA
+    expect(
+      (
+        await service.listPublicProfileCards({
+          server: "Asia",
+          stock: "in_stock",
+        })
+      ).map((c) => c.id),
+    ).toEqual([cardA.id]);
+
+    // Sorting
+    expect(
+      (await service.listPublicProfileCards({ sort: "newest" })).map(
+        (c) => c.title,
+      ),
+    ).toEqual(["XDD-003", "XDD-002", "XDD-001"]);
+    expect(
+      (await service.listPublicProfileCards({ sort: "oldest" })).map(
+        (c) => c.title,
+      ),
+    ).toEqual(["XDD-001", "XDD-002", "XDD-003"]);
+    expect(
+      (await service.listPublicProfileCards({ sort: "price_asc" })).map(
+        (c) => c.title,
+      ),
+    ).toEqual(["XDD-002", "XDD-001", "XDD-003"]);
+    expect(
+      (await service.listPublicProfileCards({ sort: "price_desc" })).map(
+        (c) => c.title,
+      ),
+    ).toEqual(["XDD-003", "XDD-001", "XDD-002"]);
+
+    // SQL injection attempt is safely parameterized
+    const sqli = await service.listPublicProfileCards({
+      q: "'; DROP TABLE profile_card; --",
     });
-    expect(priceAsc.map((c) => c.title)).toEqual([
-      "Card B Cheap",
-      "Card A Mid",
-      "Card C Expensive",
-    ]);
-
-    const priceDesc = await service.listPublicProfileCards({
-      sort: "price_desc",
-    });
-    expect(priceDesc.map((c) => c.title)).toEqual([
-      "Card C Expensive",
-      "Card A Mid",
-      "Card B Cheap",
-    ]);
+    expect(sqli).toHaveLength(0);
+    expect(await db.prisma.profileCard.count()).toBe(3);
   });
 
-  it("throws NOT_FOUND when archiving, restoring, or updating a nonexistent Profile Card", async () => {
+  it("throws NOT_FOUND when archiving, restoring, or permanently deleting a nonexistent Profile Card", async () => {
     await expect(
       service.archiveProfileCard("nonexistent-id"),
     ).rejects.toBeInstanceOf(CatalogError);
     await expect(
       service.restoreProfileCard("nonexistent-id"),
+    ).rejects.toBeInstanceOf(CatalogError);
+    await expect(
+      service.deleteProfileCardPermanently("nonexistent-id"),
     ).rejects.toBeInstanceOf(CatalogError);
   });
 });

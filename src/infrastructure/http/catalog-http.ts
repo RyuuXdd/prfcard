@@ -1,7 +1,10 @@
 import {
+  cardAllocationInputSchema,
   usdPriceStringSchema,
+  type CardAllocationInput,
   type CreateProfileCardInput,
 } from "@/modules/catalog/catalog.schemas";
+import { z } from "zod";
 
 export { toHttpErrorResponse } from "./http-error";
 
@@ -20,10 +23,30 @@ function parseCommaSeparated(raw: FormDataEntryValue | null): string[] {
     .filter((entry) => entry.length > 0);
 }
 
+function parseAllocationsJson(
+  raw: FormDataEntryValue | null,
+): CardAllocationInput[] | undefined {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    return undefined;
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(raw);
+  } catch {
+    throw new z.ZodError([
+      {
+        code: "custom",
+        path: ["allocations"],
+        message: "Invalid server allocations JSON payload.",
+      },
+    ]);
+  }
+  return z.array(cardAllocationInputSchema).parse(decoded);
+}
+
 export async function parseProfileCardFormData(
   formData: FormData,
 ): Promise<ParsedCardFormPayload> {
-  const title = String(formData.get("title") ?? "");
   const description = String(formData.get("description") ?? "");
 
   const priceUsdRaw = formData.get("priceUsd");
@@ -45,6 +68,8 @@ export async function parseProfileCardFormData(
       .flatMap((entry) => parseCommaSeparated(entry)),
   ];
 
+  const allocations = parseAllocationsJson(formData.get("allocations"));
+
   const fileEntry = formData.get("image");
   let imageBuffer: Buffer | null = null;
   if (fileEntry instanceof File && fileEntry.size > 0) {
@@ -54,12 +79,12 @@ export async function parseProfileCardFormData(
 
   return {
     input: {
-      title,
       description,
       priceUsdCents,
       priceVnd,
       tagIds,
       newTagNames,
+      ...(allocations !== undefined ? { allocations } : {}),
     },
     imageBuffer,
   };

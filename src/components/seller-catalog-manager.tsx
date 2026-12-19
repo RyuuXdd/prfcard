@@ -9,14 +9,21 @@ import {
   Layers,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Search,
+  SearchX,
   Tag as TagIcon,
   Trash2,
-  Upload,
+  X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PriceDisplay } from "@/components/price-display";
-import { SellerInventoryManager } from "@/components/seller-inventory-manager";
+import {
+  SellerCardFormDialog,
+  type CardFormDialogMode,
+} from "@/components/seller-card-form-dialog";
+import { SellerHoldersManager } from "@/components/seller-holders-manager";
 import {
   SELLER_WORKSPACE_TABS,
   type SellerWorkspaceTab,
@@ -32,28 +39,44 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Link } from "@/i18n/navigation";
 import { readApiErrorMessage } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
 import type {
+  CatalogSort,
+  CatalogStockFilter,
+} from "@/modules/catalog/catalog.schemas";
+import type {
   ProfileCardRecord,
   TagRecord,
 } from "@/modules/catalog/catalog.service";
-import type {
-  CardInstanceRecord,
-  HolderAccountRecord,
-} from "@/modules/inventory/inventory.service";
-import { getAvailableServers } from "@/shared/domain/game-server";
+import type { HolderAccountRecord } from "@/modules/inventory/inventory.service";
+import {
+  GAME_SERVERS,
+  getAvailableServers,
+  getTotalServerStock,
+  type GameServer,
+} from "@/shared/domain/game-server";
 
 export type { SellerWorkspaceTab };
+
+type VisibilityFilter = "all" | "active" | "archived";
 
 export interface SellerCatalogManagerProps {
   initialCards: ProfileCardRecord[];
   initialTags: TagRecord[];
   initialHolderAccounts: HolderAccountRecord[];
-  initialCardInstances: CardInstanceRecord[];
   initialTab?: SellerWorkspaceTab;
 }
 
@@ -63,11 +86,11 @@ export function SellerCatalogManager({
   initialCards,
   initialTags,
   initialHolderAccounts,
-  initialCardInstances,
   initialTab = "cards",
 }: SellerCatalogManagerProps) {
   const t = useTranslations("seller");
   const tCatalog = useTranslations("catalog");
+  const tCommon = useTranslations("common");
 
   const [activeTab, setActiveTab] =
     React.useState<SellerWorkspaceTab>(initialTab);
@@ -76,24 +99,33 @@ export function SellerCatalogManager({
   const [holderAccounts, setHolderAccounts] = React.useState<
     HolderAccountRecord[]
   >(initialHolderAccounts);
-  const [cardInstances, setCardInstances] =
-    React.useState<CardInstanceRecord[]>(initialCardInstances);
   const [error, setError] = React.useState<string | null>(null);
 
+  // Seller cards filter state (mirrors homepage dropdowns + visibility)
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [stockFilter, setStockFilter] =
+    React.useState<CatalogStockFilter>("all");
+  const [serverFilter, setServerFilter] = React.useState<GameServer | "">("");
+  const [tagFilter, setTagFilter] = React.useState("");
+  const [sortBy, setSortBy] = React.useState<CatalogSort>("newest");
+  const [visibilityFilter, setVisibilityFilter] =
+    React.useState<VisibilityFilter>("all");
+
+  // Card Create / Edit / Refill Modal state (opens over current scroll position)
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [dialogMode, setDialogMode] =
+    React.useState<CardFormDialogMode>("create");
+  const [dialogCardId, setDialogCardId] = React.useState<string | null>(null);
+
+  // Permanent Hard Delete confirmation dialog state
+  const [deletingCard, setDeletingCard] =
+    React.useState<ProfileCardRecord | null>(null);
+  const [deletingInFlight, setDeletingInFlight] = React.useState(false);
+
+  // Tag CRUD state
   const [newTagName, setNewTagName] = React.useState("");
   const [editingTagId, setEditingTagId] = React.useState<string | null>(null);
   const [editingTagName, setEditingTagName] = React.useState("");
-
-  const [editingCardId, setEditingCardId] = React.useState<string | null>(null);
-  const [title, setTitle] = React.useState("");
-  const [description, setDescription] = React.useState("");
-  const [priceUsd, setPriceUsd] = React.useState("");
-  const [priceVnd, setPriceVnd] = React.useState("");
-  const [selectedTagIds, setSelectedTagIds] = React.useState<string[]>([]);
-  const [inlineTagNames, setInlineTagNames] = React.useState("");
-  const [imageFile, setImageFile] = React.useState<File | null>(null);
-  const [savingCard, setSavingCard] = React.useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const fetchCards = async () => {
     const res = await fetch("/api/seller/cards", { credentials: "include" });
@@ -120,111 +152,30 @@ export function SellerCatalogManager({
       setHolderAccounts(data.holderAccounts);
     }
   };
-  const fetchInstances = async () => {
-    const res = await fetch("/api/seller/card-instances", {
-      credentials: "include",
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        cardInstances: CardInstanceRecord[];
-      };
-      setCardInstances(data.cardInstances);
-    }
+
+  const refreshAll = async () => {
+    await Promise.all([fetchCards(), fetchTags(), fetchHolders()]);
   };
 
-  const refreshCatalog = async () => {
-    await Promise.all([fetchCards(), fetchTags(), fetchInstances()]);
-  };
-
-  const refreshInventory = async () => {
-    await Promise.all([fetchCards(), fetchHolders(), fetchInstances()]);
-  };
-
-  const resetCardForm = () => {
-    setEditingCardId(null);
-    setTitle("");
-    setDescription("");
-    setPriceUsd("");
-    setPriceVnd("");
-    setSelectedTagIds([]);
-    setInlineTagNames("");
-    setImageFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  };
-
-  const startEditCard = (card: ProfileCardRecord) => {
-    setActiveTab("cards");
+  const openCreateDialog = () => {
     setError(null);
-    setEditingCardId(card.id);
-    setTitle(card.title);
-    setDescription(card.description);
-    setPriceUsd(
-      card.priceUsdCents % 100 === 0
-        ? String(card.priceUsdCents / 100)
-        : (card.priceUsdCents / 100).toFixed(2),
-    );
-    setPriceVnd(String(card.priceVnd));
-    setSelectedTagIds(card.tags.map((tag) => tag.id));
-    setInlineTagNames("");
-    setImageFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    setDialogMode("create");
+    setDialogCardId(null);
+    setDialogOpen(true);
   };
 
-  const toggleSelectedTag = (tagId: string) => {
-    setSelectedTagIds((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId],
-    );
-  };
-
-  const handleCardSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const openCardDialog = (cardId: string, mode: "edit" | "refill") => {
     setError(null);
-    setSavingCard(true);
-
-    try {
-      const formData = new FormData();
-      formData.set("title", title);
-      formData.set("description", description);
-      formData.set("priceUsd", priceUsd);
-      formData.set("priceVnd", priceVnd);
-      for (const tagId of selectedTagIds) {
-        formData.append("tagIds", tagId);
-      }
-      if (inlineTagNames.trim().length > 0) {
-        formData.set("newTagNames", inlineTagNames);
-      }
-      if (imageFile) {
-        formData.set("image", imageFile);
-      }
-
-      const url = editingCardId
-        ? `/api/seller/cards/${editingCardId}`
-        : "/api/seller/cards";
-      const method = editingCardId ? "PATCH" : "POST";
-
-      const response = await fetch(url, {
-        method,
-        body: formData,
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        setError(await readResponseError(response, t("errors.saveCard")));
-        return;
-      }
-
-      resetCardForm();
-      await refreshCatalog();
-    } finally {
-      setSavingCard(false);
-    }
+    setDialogMode(mode);
+    setDialogCardId(cardId);
+    setDialogOpen(true);
   };
+
+  const dialogCard = React.useMemo(
+    () =>
+      dialogCardId ? (cards.find((c) => c.id === dialogCardId) ?? null) : null,
+    [cards, dialogCardId],
+  );
 
   const handleArchiveCard = async (cardId: string) => {
     setError(null);
@@ -236,10 +187,7 @@ export function SellerCatalogManager({
       setError(await readResponseError(response, t("errors.archiveCard")));
       return;
     }
-    if (editingCardId === cardId) {
-      resetCardForm();
-    }
-    await refreshCatalog();
+    await refreshAll();
   };
 
   const handleRestoreCard = async (cardId: string) => {
@@ -252,7 +200,32 @@ export function SellerCatalogManager({
       setError(await readResponseError(response, t("errors.restoreCard")));
       return;
     }
-    await refreshCatalog();
+    await refreshAll();
+  };
+
+  const handleConfirmHardDelete = async () => {
+    if (!deletingCard) {
+      return;
+    }
+    setError(null);
+    setDeletingInFlight(true);
+    try {
+      const response = await fetch(
+        `/api/seller/cards/${deletingCard.id}?permanent=true`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        },
+      );
+      if (!response.ok) {
+        setError(await readResponseError(response, t("errors.deleteCard")));
+        return;
+      }
+      setDeletingCard(null);
+      await refreshAll();
+    } finally {
+      setDeletingInFlight(false);
+    }
   };
 
   const handleCreateTag = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -271,7 +244,7 @@ export function SellerCatalogManager({
     }
 
     setNewTagName("");
-    await refreshCatalog();
+    await refreshAll();
   };
 
   const handleUpdateTag = async (tagId: string) => {
@@ -290,7 +263,7 @@ export function SellerCatalogManager({
 
     setEditingTagId(null);
     setEditingTagName("");
-    await refreshCatalog();
+    await refreshAll();
   };
 
   const handleDeleteTag = async (tagId: string) => {
@@ -305,14 +278,286 @@ export function SellerCatalogManager({
       return;
     }
 
-    setSelectedTagIds((prev) => prev.filter((id) => id !== tagId));
-    await refreshCatalog();
+    await refreshAll();
+  };
+
+  const isInStockForFilter = React.useCallback(
+    (card: ProfileCardRecord): boolean =>
+      serverFilter
+        ? card.serverStock[serverFilter] > 0
+        : getTotalServerStock(card.serverStock) > 0,
+    [serverFilter],
+  );
+
+  const filteredCards = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = cards.filter((card) => {
+      if (visibilityFilter === "active" && card.archivedAt !== null) {
+        return false;
+      }
+      if (visibilityFilter === "archived" && card.archivedAt === null) {
+        return false;
+      }
+      if (tagFilter && !card.tags.some((tag) => tag.slug === tagFilter)) {
+        return false;
+      }
+      if (serverFilter) {
+        const hasInstanceOnServer = (card.instances ?? []).some(
+          (inst) => inst.gameServer === serverFilter,
+        );
+        if (stockFilter === "in_stock" && card.serverStock[serverFilter] <= 0) {
+          return false;
+        }
+        if (
+          stockFilter === "out_of_stock" &&
+          card.serverStock[serverFilter] > 0
+        ) {
+          return false;
+        }
+        if (stockFilter === "all" && !hasInstanceOnServer) {
+          return false;
+        }
+      } else {
+        const total = getTotalServerStock(card.serverStock);
+        if (stockFilter === "in_stock" && total <= 0) {
+          return false;
+        }
+        if (stockFilter === "out_of_stock" && total > 0) {
+          return false;
+        }
+      }
+      if (q.length > 0) {
+        const matchesTitle = card.title.toLowerCase().includes(q);
+        const matchesDesc = card.description.toLowerCase().includes(q);
+        const matchesTag = card.tags.some((tag) =>
+          tag.name.toLowerCase().includes(q),
+        );
+        const matchesHolder = (card.instances ?? []).some((inst) =>
+          inst.holderInGameName.toLowerCase().includes(q),
+        );
+        if (!matchesTitle && !matchesDesc && !matchesTag && !matchesHolder) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      const aTime = new Date(a.createdAt).getTime();
+      const bTime = new Date(b.createdAt).getTime();
+      if (sortBy === "oldest") {
+        return aTime - bTime;
+      }
+      if (sortBy === "price_asc") {
+        return a.priceUsdCents - b.priceUsdCents || bTime - aTime;
+      }
+      if (sortBy === "price_desc") {
+        return b.priceUsdCents - a.priceUsdCents || bTime - aTime;
+      }
+      return bTime - aTime;
+    });
+
+    return sorted;
+  }, [
+    cards,
+    searchQuery,
+    stockFilter,
+    serverFilter,
+    tagFilter,
+    sortBy,
+    visibilityFilter,
+  ]);
+
+  const inStockCards = filteredCards.filter(isInStockForFilter);
+  const outOfStockCards = filteredCards.filter(
+    (card) => !isInStockForFilter(card),
+  );
+
+  const hasCardFilters =
+    searchQuery.trim().length > 0 ||
+    stockFilter !== "all" ||
+    serverFilter !== "" ||
+    tagFilter !== "" ||
+    sortBy !== "newest" ||
+    visibilityFilter !== "all";
+
+  const clearCardFilters = () => {
+    setSearchQuery("");
+    setStockFilter("all");
+    setServerFilter("");
+    setTagFilter("");
+    setSortBy("newest");
+    setVisibilityFilter("all");
   };
 
   const tabLabels: Record<SellerWorkspaceTab, string> = {
     cards: t("tabs.cards"),
-    inventory: t("tabs.inventory"),
+    holders: t("tabs.holders"),
     tags: t("tabs.tags"),
+  };
+
+  const renderSellerCardTile = (card: ProfileCardRecord, outOfStock: boolean) => {
+    const archived = card.archivedAt !== null;
+    const availableServers = getAvailableServers(card.serverStock);
+    return (
+      <Card
+        key={card.id}
+        data-testid={`seller-card-${card.slug}`}
+        className={cn(
+          "flex h-full flex-col overflow-hidden",
+          (archived || outOfStock) && "border-border/75",
+          archived && "opacity-70",
+        )}
+      >
+        <div className="relative aspect-[1821/2685] w-full overflow-hidden bg-muted">
+          <img
+            src={card.previewImageUrl}
+            alt={card.title}
+            className={cn(
+              "h-full w-full object-cover transition-all duration-200",
+              outOfStock && "grayscale-[65%] contrast-[0.95]",
+            )}
+          />
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-1.5 p-2">
+            <StatusBadge
+              tone={archived ? "neutral" : "success"}
+              className="px-2 py-0.5 text-[10px] shadow-xs"
+            >
+              {archived ? t("cards.statusArchived") : t("cards.statusActive")}
+            </StatusBadge>
+            {outOfStock ? (
+              <span className="rounded-full border border-white/15 bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
+                {tCatalog("outOfStock")}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <CardHeader className="flex-1 space-y-2 p-3 pb-2">
+          <CardTitle className="font-display text-base">{card.title}</CardTitle>
+
+          <div className="flex flex-wrap gap-1">
+            {availableServers.length > 0 ? (
+              availableServers.map((srv) => (
+                <StatusBadge
+                  key={srv}
+                  tone="primary"
+                  className="px-1.5 py-0.5 text-[10px] tabular-nums"
+                >
+                  {srv} ({card.serverStock[srv]})
+                </StatusBadge>
+              ))
+            ) : (
+              <StatusBadge tone="neutral" className="px-1.5 py-0.5 text-[10px]">
+                {tCatalog("outOfStock")}
+              </StatusBadge>
+            )}
+          </div>
+
+          {card.tags.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {card.tags.map((tag) => (
+                <Badge
+                  key={tag.id}
+                  variant="outline"
+                  className="px-1.5 py-0.5 text-[10px]"
+                >
+                  {tag.name}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+        </CardHeader>
+
+        <CardContent className="space-y-3 border-t border-border p-3 pt-2.5">
+          <PriceDisplay
+            priceUsdCents={card.priceUsdCents}
+            priceVnd={card.priceVnd}
+            internationalLabel={tCatalog("internationalLabel")}
+            vndLabel={tCatalog("vndLabel")}
+          />
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {outOfStock && !archived ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                data-testid={`refill-card-${card.slug}`}
+                onClick={() => openCardDialog(card.id, "refill")}
+                className="h-8 px-2.5 text-xs"
+              >
+                <RefreshCw className="size-3" aria-hidden="true" />
+                <span>{t("cards.refillAction")}</span>
+              </Button>
+            ) : null}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid={`edit-card-${card.slug}`}
+              onClick={() => openCardDialog(card.id, "edit")}
+              className="h-8 px-2.5 text-xs"
+            >
+              <Pencil className="size-3" aria-hidden="true" />
+              <span>{t("cards.editAction")}</span>
+            </Button>
+
+            {!archived ? (
+              <>
+                <Link
+                  href={`/cards/${card.slug}`}
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" }),
+                    "h-8 px-2.5 text-xs",
+                  )}
+                >
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                  <span>{t("cards.viewAction")}</span>
+                </Link>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid={`archive-card-${card.slug}`}
+                  onClick={() => void handleArchiveCard(card.id)}
+                  className="h-8 px-2.5 text-xs"
+                >
+                  <Archive className="size-3" aria-hidden="true" />
+                  <span>{t("cards.archiveAction")}</span>
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-testid={`restore-card-${card.slug}`}
+                onClick={() => void handleRestoreCard(card.id)}
+                className="h-8 px-2.5 text-xs"
+              >
+                <RotateCcw className="size-3" aria-hidden="true" />
+                <span>{t("cards.restoreAction")}</span>
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              data-testid={`delete-card-${card.slug}`}
+              onClick={() => setDeletingCard(card)}
+              className="h-8 px-2.5 text-xs"
+            >
+              <Trash2 className="size-3" aria-hidden="true" />
+              <span>{t("cards.deleteAction")}</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
   };
 
   return (
@@ -358,12 +603,13 @@ export function SellerCatalogManager({
         </div>
       ) : null}
 
-      {activeTab === "inventory" ? (
-        <SellerInventoryManager
-          cards={cards}
+      {activeTab === "holders" ? (
+        <SellerHoldersManager
           holderAccounts={holderAccounts}
-          cardInstances={cardInstances}
-          onInventoryChanged={refreshInventory}
+          onHoldersChanged={refreshAll}
+          onOpenCardEdit={(profileCardId, mode) =>
+            openCardDialog(profileCardId, mode)
+          }
         />
       ) : activeTab === "tags" ? (
         <Card>
@@ -415,7 +661,7 @@ export function SellerCatalogManager({
                         <Button
                           type="button"
                           size="default"
-                          onClick={() => handleUpdateTag(tag.id)}
+                          onClick={() => void handleUpdateTag(tag.id)}
                         >
                           <Check className="size-4" aria-hidden="true" />
                           <span>{t("tags.saveButton")}</span>
@@ -460,7 +706,7 @@ export function SellerCatalogManager({
                             type="button"
                             size="sm"
                             variant="destructive"
-                            onClick={() => handleDeleteTag(tag.id)}
+                            onClick={() => void handleDeleteTag(tag.id)}
                           >
                             <Trash2 className="size-3.5" aria-hidden="true" />
                             <span>{t("tags.deleteButton")}</span>
@@ -475,298 +721,275 @@ export function SellerCatalogManager({
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-8">
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {editingCardId ? t("cards.editTitle") : t("cards.createTitle")}
-              </CardTitle>
-              <CardDescription>{t("cards.watermarkHint")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleCardSubmit} className="space-y-5">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="card-title">{t("cards.titleLabel")}</Label>
-                    <Input
-                      id="card-title"
-                      required
-                      value={title}
-                      onChange={(event) => setTitle(event.target.value)}
-                      data-testid="card-title-input"
-                    />
-                  </div>
+        <section className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2 className="font-display text-xl font-bold text-foreground tabular-nums">
+                {t("cards.listTitle")} ({filteredCards.length})
+              </h2>
+            </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="card-price-usd">
-                      {t("cards.priceUsdLabel")}
-                    </Label>
-                    <Input
-                      id="card-price-usd"
-                      required
-                      inputMode="decimal"
-                      placeholder="15"
-                      value={priceUsd}
-                      onChange={(event) => setPriceUsd(event.target.value)}
-                      data-testid="card-price-usd-input"
-                    />
-                  </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasCardFilters ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={clearCardFilters}
+                  data-testid="seller-clear-filters"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                  <span>{tCatalog("clearFilters")}</span>
+                </Button>
+              ) : null}
 
-                  <div className="space-y-2">
-                    <Label htmlFor="card-price-vnd">
-                      {t("cards.priceVndLabel")}
-                    </Label>
-                    <Input
-                      id="card-price-vnd"
-                      required
-                      inputMode="numeric"
-                      placeholder="250000"
-                      value={priceVnd}
-                      onChange={(event) => setPriceVnd(event.target.value)}
-                      data-testid="card-price-vnd-input"
-                    />
-                  </div>
+              <Button
+                type="button"
+                onClick={openCreateDialog}
+                data-testid="open-create-card-btn"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                <span>{t("cards.newCardButton")}</span>
+              </Button>
+            </div>
+          </div>
 
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="card-description">
-                      {t("cards.descriptionLabel")}
-                    </Label>
-                    <textarea
-                      id="card-description"
-                      rows={3}
-                      value={description}
-                      onChange={(event) => setDescription(event.target.value)}
-                      data-testid="card-description-input"
-                      className="flex w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                    />
-                  </div>
-
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="card-image">
-                      {editingCardId
-                        ? t("cards.imageOptionalLabel")
-                        : t("cards.imageLabel")}
-                    </Label>
-                    <Input
-                      ref={fileInputRef}
-                      id="card-image"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      required={!editingCardId}
-                      onChange={(event) =>
-                        setImageFile(event.target.files?.[0] ?? null)
-                      }
-                      data-testid="card-image-input"
-                    />
-                  </div>
-
-                  {tags.length > 0 ? (
-                    <div className="space-y-2 md:col-span-2">
-                      <Label>{t("cards.existingTagsLabel")}</Label>
-                      <div className="flex flex-wrap gap-2">
-                        {tags.map((tag) => {
-                          const checked = selectedTagIds.includes(tag.id);
-                          return (
-                            <button
-                              key={tag.id}
-                              type="button"
-                              aria-pressed={checked}
-                              onClick={() => toggleSelectedTag(tag.id)}
-                              className={cn(
-                                "inline-flex min-h-10 cursor-pointer items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                checked
-                                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                                  : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                              )}
-                            >
-                              {tag.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="card-inline-tags">
-                      {t("cards.inlineTagsLabel")}
-                    </Label>
-                    <Input
-                      id="card-inline-tags"
-                      value={inlineTagNames}
-                      onChange={(event) => setInlineTagNames(event.target.value)}
-                      placeholder={t("cards.inlineTagsPlaceholder")}
-                      data-testid="card-inline-tags-input"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    type="submit"
-                    disabled={savingCard}
-                    aria-busy={savingCard}
-                    data-testid="card-submit-btn"
-                  >
-                    <Upload className="size-4" aria-hidden="true" />
-                    <span>
-                      {savingCard
-                        ? t("cards.saving")
-                        : editingCardId
-                          ? t("cards.updateButton")
-                          : t("cards.createButton")}
-                    </span>
-                  </Button>
-                  {editingCardId ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={resetCardForm}
-                    >
-                      {t("cards.cancelEdit")}
-                    </Button>
-                  ) : null}
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-
-          <section className="space-y-4">
-            <h2 className="font-display text-xl font-bold text-foreground tabular-nums">
-              {t("cards.listTitle")} ({cards.length})
-            </h2>
-
-            {cards.length === 0 ? (
-              <EmptyState
-                icon={<Layers className="size-7" />}
-                title={t("cards.listTitle")}
-                description={t("cards.empty")}
-              />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {cards.map((card) => {
-                  const archived = card.archivedAt !== null;
-                  return (
-                    <Card
-                      key={card.id}
-                      data-testid={`seller-card-${card.slug}`}
-                      className={cn(
-                        "overflow-hidden",
-                        archived && "opacity-65",
-                      )}
-                    >
-                      <div className="aspect-[16/9] w-full overflow-hidden bg-muted">
-                        <img
-                          src={card.previewImageUrl}
-                          alt={card.title}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <CardHeader className="pb-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <CardTitle className="text-lg">{card.title}</CardTitle>
-                          <StatusBadge tone={archived ? "neutral" : "success"}>
-                            {archived
-                              ? t("cards.statusArchived")
-                              : t("cards.statusActive")}
-                          </StatusBadge>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {getAvailableServers(card.serverStock).map((srv) => (
-                            <StatusBadge
-                              key={srv}
-                              tone="primary"
-                              className="px-2 py-0.5 text-[11px] tabular-nums"
-                            >
-                              {srv} ({card.serverStock[srv]})
-                            </StatusBadge>
-                          ))}
-                        </div>
-                        {card.tags.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {card.tags.map((tag) => (
-                              <Badge
-                                key={tag.id}
-                                variant="outline"
-                                className="px-2 py-0.5 text-[11px]"
-                              >
-                                {tag.name}
-                              </Badge>
-                            ))}
-                          </div>
-                        ) : null}
-                      </CardHeader>
-                      <CardContent className="space-y-4">
-                        <PriceDisplay
-                          priceUsdCents={card.priceUsdCents}
-                          priceVnd={card.priceVnd}
-                          internationalLabel={tCatalog("internationalLabel")}
-                          vndLabel={tCatalog("vndLabel")}
-                        />
-                        <div className="flex flex-wrap items-center gap-2 pt-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => startEditCard(card)}
-                          >
-                            <Pencil className="size-3.5" aria-hidden="true" />
-                            <span>{t("cards.editAction")}</span>
-                          </Button>
-                          {!archived ? (
-                            <>
-                              <Link
-                                href={`/cards/${card.slug}`}
-                                className={buttonVariants({
-                                  variant: "outline",
-                                  size: "sm",
-                                })}
-                              >
-                                <ExternalLink
-                                  className="size-3.5"
-                                  aria-hidden="true"
-                                />
-                                <span>{t("cards.viewAction")}</span>
-                              </Link>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="destructive"
-                                data-testid={`archive-card-${card.slug}`}
-                                onClick={() => handleArchiveCard(card.id)}
-                              >
-                                <Archive
-                                  className="size-3.5"
-                                  aria-hidden="true"
-                                />
-                                <span>{t("cards.archiveAction")}</span>
-                              </Button>
-                            </>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              data-testid={`restore-card-${card.slug}`}
-                              onClick={() => handleRestoreCard(card.id)}
-                            >
-                              <RotateCcw
-                                className="size-3.5"
-                                aria-hidden="true"
-                              />
-                              <span>{t("cards.restoreAction")}</span>
-                            </Button>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
+          <div
+            className="rounded-xl border border-border bg-card p-3"
+            data-testid="seller-cards-filter-bar"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+              <div className="relative sm:col-span-2 lg:col-span-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={tCatalog("searchPlaceholder")}
+                  aria-label={tCatalog("searchPlaceholder")}
+                  data-testid="seller-search-input"
+                  className="pl-9"
+                />
               </div>
-            )}
-          </section>
-        </div>
+
+              <Select
+                aria-label={tCatalog("stockFilterLabel")}
+                data-testid="seller-stock-select"
+                value={stockFilter}
+                onChange={(event) =>
+                  setStockFilter(event.target.value as CatalogStockFilter)
+                }
+              >
+                <option value="all">{tCatalog("stockAll")}</option>
+                <option value="in_stock">{tCatalog("stockInStock")}</option>
+                <option value="out_of_stock">
+                  {tCatalog("stockOutOfStock")}
+                </option>
+              </Select>
+
+              <Select
+                aria-label={tCatalog("serversFilterLabel")}
+                data-testid="seller-server-select"
+                value={serverFilter}
+                onChange={(event) =>
+                  setServerFilter(event.target.value as GameServer | "")
+                }
+              >
+                <option value="">{tCatalog("allServers")}</option>
+                {GAME_SERVERS.map((server) => (
+                  <option key={server} value={server}>
+                    {server}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                aria-label={tCatalog("tagsLabel")}
+                data-testid="seller-tag-select"
+                value={tagFilter}
+                onChange={(event) => setTagFilter(event.target.value)}
+              >
+                <option value="">{tCatalog("allTags")}</option>
+                {tags.map((tag) => (
+                  <option key={tag.id} value={tag.slug}>
+                    {tag.name}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                aria-label={tCatalog("sortLabel")}
+                data-testid="seller-sort-select"
+                value={sortBy}
+                onChange={(event) =>
+                  setSortBy(event.target.value as CatalogSort)
+                }
+              >
+                <option value="newest">{tCatalog("sortNewest")}</option>
+                <option value="oldest">{tCatalog("sortOldest")}</option>
+                <option value="price_asc">{tCatalog("sortPriceAsc")}</option>
+                <option value="price_desc">{tCatalog("sortPriceDesc")}</option>
+              </Select>
+
+              <Select
+                aria-label={t("cards.visibilityLabel")}
+                data-testid="seller-visibility-select"
+                value={visibilityFilter}
+                onChange={(event) =>
+                  setVisibilityFilter(event.target.value as VisibilityFilter)
+                }
+              >
+                <option value="all">{t("cards.visibilityAll")}</option>
+                <option value="active">{t("cards.visibilityActive")}</option>
+                <option value="archived">
+                  {t("cards.visibilityArchived")}
+                </option>
+              </Select>
+            </div>
+          </div>
+
+          {filteredCards.length === 0 ? (
+            <EmptyState
+              icon={
+                hasCardFilters ? (
+                  <SearchX className="size-7" />
+                ) : (
+                  <Layers className="size-7" />
+                )
+              }
+              title={t("cards.listTitle")}
+              description={
+                cards.length === 0 ? t("cards.emptyAll") : t("cards.empty")
+              }
+              action={
+                hasCardFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={clearCardFilters}
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                    <span>{tCatalog("clearFilters")}</span>
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="space-y-8">
+              {inStockCards.length > 0 ? (
+                <div
+                  className="space-y-3"
+                  data-testid="seller-instock-section"
+                >
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-base font-bold text-foreground">
+                      {tCatalog("inStockSectionTitle")}
+                    </h3>
+                    <StatusBadge tone="success" className="tabular-nums">
+                      {inStockCards.length}
+                    </StatusBadge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                    {inStockCards.map((card) =>
+                      renderSellerCardTile(card, false),
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              {inStockCards.length > 0 && outOfStockCards.length > 0 ? (
+                <Separator />
+              ) : null}
+
+              {outOfStockCards.length > 0 ? (
+                <div
+                  className="space-y-3"
+                  data-testid="seller-outofstock-section"
+                >
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-base font-bold text-muted-foreground">
+                      {tCatalog("outOfStockSectionTitle")}
+                    </h3>
+                    <StatusBadge tone="neutral" className="tabular-nums">
+                      {outOfStockCards.length}
+                    </StatusBadge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                    {outOfStockCards.map((card) =>
+                      renderSellerCardTile(card, true),
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </section>
       )}
+
+      <SellerCardFormDialog
+        open={dialogOpen}
+        mode={dialogMode}
+        card={dialogCard}
+        tags={tags}
+        holderAccounts={holderAccounts}
+        onOpenChange={setDialogOpen}
+        onSaved={refreshAll}
+      />
+
+      <Dialog
+        open={deletingCard !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !deletingInFlight) {
+            setDeletingCard(null);
+          }
+        }}
+      >
+        <DialogContent
+          closeLabel={tCommon("close")}
+          data-testid="delete-card-confirm-dialog"
+          className="max-w-md"
+        >
+          {deletingCard ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {t("cards.deleteConfirmTitle", { code: deletingCard.title })}
+                </DialogTitle>
+                <DialogDescription>
+                  {t("cards.deleteConfirmBody", { code: deletingCard.title })}
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deletingInFlight}
+                  onClick={() => setDeletingCard(null)}
+                >
+                  {t("cards.cancelButton")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={deletingInFlight}
+                  data-testid="confirm-delete-card-btn"
+                  onClick={() => void handleConfirmHardDelete()}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  <span>
+                    {deletingInFlight
+                      ? t("cards.deleting")
+                      : t("cards.deleteConfirmButton")}
+                  </span>
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

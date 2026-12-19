@@ -3,13 +3,22 @@ import {
   catalogQuerySchema,
   createProfileCardSchema,
   createTagSchema,
+  formatProfileCardCode,
+  formatProfileCardSlug,
   formatUsdCents,
   formatVnd,
   parseUsdToCents,
   slugify,
 } from "@/modules/catalog/catalog.schemas";
 
-describe("Catalog pricing, slugify, sorting, and Zod validation", () => {
+describe("Catalog pricing, sequential codes, filters, and Zod validation", () => {
+  it("formats sequential XDD card codes and slugs cleanly", () => {
+    expect(formatProfileCardCode(1)).toBe("XDD-001");
+    expect(formatProfileCardCode(42)).toBe("XDD-042");
+    expect(formatProfileCardCode(1000)).toBe("XDD-1000");
+    expect(formatProfileCardSlug(7)).toBe("xdd-007");
+  });
+
   it("formats independent USD and VND prices clearly without approximate symbols", () => {
     expect(formatUsdCents(1500)).toBe("$15");
     expect(formatUsdCents(1550)).toBe("$15.50");
@@ -33,54 +42,81 @@ describe("Catalog pricing, slugify, sorting, and Zod validation", () => {
     expect(slugify("  Moonlight  Hero  ")).toBe("moonlight-hero");
   });
 
-  it("validates catalog query filters and sort options strictly", () => {
+  it("validates catalog query filters including stock status and sort options strictly", () => {
     expect(catalogQuerySchema.parse({})).toEqual({
       q: undefined,
       tagSlug: undefined,
       server: undefined,
+      stock: "all",
       sort: "newest",
     });
 
     expect(
       catalogQuerySchema.parse({
-        q: "  Luna  ",
+        q: "  XDD-001  ",
         tagSlug: "  Moonlight ",
         server: "asia",
+        stock: "OUT_OF_STOCK",
         sort: "PRICE_ASC",
       }),
     ).toEqual({
-      q: "Luna",
+      q: "XDD-001",
       tagSlug: "moonlight",
       server: "Asia",
+      stock: "out_of_stock",
       sort: "price_asc",
     });
 
+    expect(catalogQuerySchema.parse({ stock: "in_stock" }).stock).toBe(
+      "in_stock",
+    );
     expect(catalogQuerySchema.parse({ sort: "oldest" }).sort).toBe("oldest");
     expect(catalogQuerySchema.parse({ sort: "price_desc" }).sort).toBe(
       "price_desc",
     );
     expect(() => catalogQuerySchema.parse({ sort: "random" })).toThrow();
+    expect(() => catalogQuerySchema.parse({ stock: "unknown" })).toThrow();
   });
 
-  it("validates Tag and Profile Card creation payloads strictly", () => {
+  it("validates Tag and Profile Card creation payloads with optional server/holder allocations", () => {
     expect(createTagSchema.parse({ name: "  Waifu  " })).toEqual({
       name: "Waifu",
     });
     expect(() => createTagSchema.parse({ name: "   " })).toThrow();
 
     const parsed = createProfileCardSchema.parse({
-      title: "Luna Starlight",
       description: "Clean layered card.",
       priceUsdCents: 1500,
       priceVnd: 250000,
       tagIds: [],
       newTagNames: ["Moonlight", "  Dragon  "],
+      allocations: [
+        {
+          gameServer: "Asia",
+          holderInGameName: "RyuuAsia01",
+          remainingGifts: 3,
+        },
+      ],
     });
     expect(parsed.newTagNames).toEqual(["Moonlight", "Dragon"]);
+    expect(parsed.allocations).toHaveLength(1);
 
     expect(() =>
       createProfileCardSchema.parse({
-        title: "Bad Price",
+        description: "",
+        priceUsdCents: 1500,
+        priceVnd: 250000,
+        allocations: [
+          {
+            gameServer: "Asia",
+            remainingGifts: 3,
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      createProfileCardSchema.parse({
         description: "",
         priceUsdCents: 0,
         priceVnd: -100,

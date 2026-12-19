@@ -7,7 +7,10 @@ import {
   toPrismaGameServer,
 } from "@/infrastructure/db/game-server.mapper";
 import type { Clock } from "@/shared/clock/clock";
-import type { GameServer } from "@/shared/domain/game-server";
+import {
+  MAX_CARDS_PER_HOLDER_ACCOUNT,
+  type GameServer,
+} from "@/shared/domain/game-server";
 import { entityIdSchema } from "@/shared/validation/id.schema";
 import {
   createHolderAccountSchema,
@@ -27,6 +30,7 @@ export type InventoryErrorCode =
   | "HOLDER_ACCOUNT_NOT_FOUND"
   | "HOLDER_ACCOUNT_ARCHIVED"
   | "HOLDER_SERVER_IMMUTABLE"
+  | "HOLDER_CAPACITY_EXCEEDED"
   | "PROFILE_CARD_NOT_FOUND"
   | "PROFILE_CARD_ARCHIVED"
   | "CARD_INSTANCE_NOT_FOUND"
@@ -43,6 +47,17 @@ export class InventoryError extends Error {
   }
 }
 
+export interface HolderCardSummary {
+  cardInstanceId: string;
+  profileCardId: string;
+  title: string;
+  slug: string;
+  previewImageUrl: string;
+  archivedAt: Date | null;
+  remainingGifts: number;
+  isInStock: boolean;
+}
+
 export interface HolderAccountRecord {
   id: string;
   gameServer: GameServer;
@@ -51,6 +66,12 @@ export interface HolderAccountRecord {
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  cardCount: number;
+  maxCards: number;
+  inStockCount: number;
+  outOfStockCount: number;
+  isInStock: boolean;
+  cards: HolderCardSummary[];
 }
 
 export interface CardInstanceRecord {
@@ -69,6 +90,25 @@ export interface CardInstanceRecord {
   updatedAt: Date;
 }
 
+const HOLDER_ACCOUNT_INCLUDE = {
+  cardInstances: {
+    where: { archivedAt: null },
+    include: {
+      profileCard: {
+        select: {
+          id: true,
+          codeNumber: true,
+          title: true,
+          slug: true,
+          previewImageUrl: true,
+          archivedAt: true,
+        },
+      },
+    },
+    orderBy: { profileCard: { codeNumber: "asc" as const } },
+  },
+};
+
 const CARD_INSTANCE_INCLUDE = {
   profileCard: { select: { title: true, slug: true } },
   holderAccount: { select: { inGameName: true, archivedAt: true } },
@@ -82,7 +122,33 @@ function mapHolderAccount(row: {
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  cardInstances?: Array<{
+    id: string;
+    remainingGifts: number;
+    profileCard: {
+      id: string;
+      codeNumber: number;
+      title: string;
+      slug: string;
+      previewImageUrl: string;
+      archivedAt: Date | null;
+    };
+  }>;
 }): HolderAccountRecord {
+  const cards: HolderCardSummary[] = (row.cardInstances ?? []).map((inst) => ({
+    cardInstanceId: inst.id,
+    profileCardId: inst.profileCard.id,
+    title: inst.profileCard.title,
+    slug: inst.profileCard.slug,
+    previewImageUrl: inst.profileCard.previewImageUrl,
+    archivedAt: inst.profileCard.archivedAt,
+    remainingGifts: inst.remainingGifts,
+    isInStock: inst.remainingGifts > 0,
+  }));
+
+  const inStockCount = cards.filter((card) => card.isInStock).length;
+  const outOfStockCount = cards.length - inStockCount;
+
   return {
     id: row.id,
     gameServer: fromPrismaGameServer(row.gameServer),
@@ -91,6 +157,12 @@ function mapHolderAccount(row: {
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    cardCount: cards.length,
+    maxCards: MAX_CARDS_PER_HOLDER_ACCOUNT,
+    inStockCount,
+    outOfStockCount,
+    isInStock: inStockCount > 0,
+    cards,
   };
 }
 
@@ -135,6 +207,7 @@ export class InventoryService {
   }): Promise<HolderAccountRecord[]> {
     const rows = await this.prisma.holderAccount.findMany({
       where: options?.includeArchived ? {} : { archivedAt: null },
+      include: HOLDER_ACCOUNT_INCLUDE,
       orderBy: [
         { archivedAt: "asc" },
         { gameServer: "asc" },
@@ -173,6 +246,7 @@ export class InventoryService {
         createdAt: now,
         updatedAt: now,
       },
+      include: HOLDER_ACCOUNT_INCLUDE,
     });
 
     return mapHolderAccount(created);
@@ -230,6 +304,7 @@ export class InventoryService {
         notes: parsed.notes,
         updatedAt: this.clock.now(),
       },
+      include: HOLDER_ACCOUNT_INCLUDE,
     });
 
     return mapHolderAccount(updated);
@@ -254,6 +329,7 @@ export class InventoryService {
         archivedAt: existing.archivedAt ?? now,
         updatedAt: now,
       },
+      include: HOLDER_ACCOUNT_INCLUDE,
     });
 
     return mapHolderAccount(updated);
@@ -325,6 +401,31 @@ export class InventoryService {
         "HOLDER_ACCOUNT_ARCHIVED",
         "Cannot allocate a Card Instance to an archived Holder Account.",
       );
+    }
+
+    const existing = await this.prisma.cardInstance.findUnique({
+      where: {
+        profileCardId_holderAccountId: {
+          profileCardId: card.id,
+          holderAccountId: holder.id,
+        },
+      },
+      select: { id: true, archivedAt: true },
+    });
+
+    if (!existing || existing.archivedAt !== null) {
+      const activeCount = await this.prisma.cardInstance.count({
+        where: {
+          holderAccountId: holder.id,
+          archivedAt: null,
+        },
+      });
+      if (activeCount >= MAX_CARDS_PER_HOLDER_ACCOUNT) {
+        throw new InventoryError(
+          "HOLDER_CAPACITY_EXCEEDED",
+          `Holder Account already holds the maximum of ${MAX_CARDS_PER_HOLDER_ACCOUNT} Profile Cards.`,
+        );
+      }
     }
 
     const now = this.clock.now();

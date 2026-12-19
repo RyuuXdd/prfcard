@@ -78,7 +78,14 @@ export function SiteFooter({
 
         <Separator className="my-6" />
 
-        <p className="text-xs text-muted-foreground">{tBrand("tagline")}</p>
+        <div className="space-y-1.5 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground/85" data-testid="footer-copyright">
+            {tFooter("copyrightLine")}
+          </p>
+          <p className="leading-relaxed" data-testid="footer-disclaimer">
+            {tFooter("disclaimerLine")}
+          </p>
+        </div>
       </PageContainer>
     </footer>
   );

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Images,
   MessageSquare,
+  RefreshCw,
   Server,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -42,8 +43,13 @@ export function buildDiscordInquiryMessage(params: {
   slug: string;
   selectedServer: GameServer | null;
   pageUrl?: string;
+  requestRefill?: boolean;
 }): string {
-  const parts = [`Profile Card: ${params.title}`];
+  const parts = [
+    params.requestRefill
+      ? `Request Refill — Profile Card: ${params.title}`
+      : `Profile Card: ${params.title}`,
+  ];
   if (params.selectedServer) {
     parts.push(`Server: ${params.selectedServer}`);
   }
@@ -63,6 +69,7 @@ export function ServerSelector({
 }: ServerSelectorProps) {
   const t = useTranslations("catalog");
   const availableServers = getAvailableServers(serverStock);
+  const isOutOfStock = availableServers.length === 0;
   const [selectedServer, setSelectedServer] = React.useState<GameServer | null>(
     availableServers[0] ?? null,
   );
@@ -84,6 +91,7 @@ export function ServerSelector({
       slug: card.slug,
       selectedServer,
       pageUrl,
+      requestRefill: isOutOfStock,
     });
 
     try {
@@ -183,15 +191,18 @@ export function ServerSelector({
         })}
       </div>
 
-      {availableServers.length === 0 ? (
-        <p className="text-xs font-medium text-muted-foreground">
+      {isOutOfStock ? (
+        <p
+          className="text-xs font-medium text-muted-foreground"
+          data-testid="detail-out-of-stock-notice"
+        >
           {t("noServerAvailable")}
         </p>
       ) : null}
 
       <div className="space-y-3 border-t border-border pt-4">
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {t("discordHint")}
+          {isOutOfStock ? t("requestRefillHint") : t("discordHint")}
         </p>
 
         <Button
@@ -219,12 +230,21 @@ export function ServerSelector({
             rel="noopener noreferrer"
             data-testid="detail-discord-contact-link"
             className={cn(
-              buttonVariants({ variant: "default", size: "lg" }),
+              buttonVariants({
+                variant: isOutOfStock ? "secondary" : "default",
+                size: "lg",
+              }),
               "flex-1",
             )}
           >
-            <MessageSquare className="size-4" aria-hidden="true" />
-            <span>{t("discordContactCta")}</span>
+            {isOutOfStock ? (
+              <RefreshCw className="size-4" aria-hidden="true" />
+            ) : (
+              <MessageSquare className="size-4" aria-hidden="true" />
+            )}
+            <span>
+              {isOutOfStock ? t("requestRefillCta") : t("discordContactCta")}
+            </span>
             <ExternalLink className="size-4" aria-hidden="true" />
           </a>
 

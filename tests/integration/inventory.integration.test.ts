@@ -15,8 +15,8 @@ import { resetStorefrontTables } from "./helpers/reset-db";
 async function makePng(): Promise<Buffer> {
   return sharp({
     create: {
-      width: 320,
-      height: 180,
+      width: 364,
+      height: 537,
       channels: 4,
       background: { r: 30, g: 25, b: 70, alpha: 1 },
     },
@@ -25,7 +25,7 @@ async function makePng(): Promise<Buffer> {
     .toBuffer();
 }
 
-describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live Server Stock (real PostgreSQL)", () => {
+describe("Inventory: Holder Accounts, Derived Stock Status, Card Lists & 0-3 Cap (real PostgreSQL)", () => {
   let db: DatabaseConnection;
   let clock: FakeClock;
   let catalog: CatalogService;
@@ -52,101 +52,114 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     await db.disconnect();
   });
 
-  it("supports Holder Account CRUD, multiple accounts on the same server, Foundry server, and soft-delete", async () => {
-    const asiaA = await inventory.createHolderAccount({
+  it("derives Holder Account In-Stock/Out-of-Stock status and card detail list from attached Profile Cards", async () => {
+    const img = await makePng();
+    const card1 = await catalog.createProfileCard(
+      {
+        description: "Card 1",
+        priceUsdCents: 1500,
+        priceVnd: 250000,
+        tagIds: [],
+        newTagNames: [],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "RyuuAsiaMain",
+            remainingGifts: 2,
+          },
+        ],
+      },
+      img,
+    );
+    const card2 = await catalog.createProfileCard(
+      {
+        description: "Card 2",
+        priceUsdCents: 1600,
+        priceVnd: 260000,
+        tagIds: [],
+        newTagNames: [],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "RyuuAsiaMain",
+            remainingGifts: 0,
+          },
+        ],
+      },
+      img,
+    );
+
+    // 1 card > 0 and 1 card == 0 -> Holder is In-Stock with 1 in-stock / 1 out-of-stock
+    let holders = await inventory.listHolderAccounts({ includeArchived: false });
+    expect(holders).toHaveLength(1);
+    expect(holders[0]).toMatchObject({
+      inGameName: "RyuuAsiaMain",
       gameServer: "Asia",
-      inGameName: "SecretHolderA",
-      notes: "Primary Asia",
+      cardCount: 2,
+      maxCards: 10,
+      inStockCount: 1,
+      outOfStockCount: 1,
+      isInStock: true,
     });
-    const asiaB = await inventory.createHolderAccount({
-      gameServer: "Asia",
-      inGameName: "SecretHolderB",
-      notes: "Secondary Asia",
-    });
-    const foundry = await inventory.createHolderAccount({
-      gameServer: "Foundry",
-      inGameName: "FoundryMain",
+    expect(holders[0]?.cards.map((c) => c.title)).toEqual([
+      card1.title,
+      card2.title,
+    ]);
+
+    // When card1 also hits 0, Holder becomes Out-of-Stock
+    await catalog.updateProfileCard(card1.id, {
+      description: "Card 1 sold out",
+      priceUsdCents: 1500,
+      priceVnd: 250000,
+      tagIds: [],
+      newTagNames: [],
+      allocations: [
+        {
+          gameServer: "Asia",
+          holderAccountId: holders[0]!.id,
+          remainingGifts: 0,
+        },
+      ],
     });
 
-    expect(asiaA.gameServer).toBe("Asia");
-    expect(asiaB.gameServer).toBe("Asia");
-    expect(foundry.gameServer).toBe("Foundry");
-
-    // Reject duplicate active IGN on same server (case-insensitive)
-    await expect(
-      inventory.createHolderAccount({
-        gameServer: "Asia",
-        inGameName: "secretholdera",
-      }),
-    ).rejects.toMatchObject({
-      name: "InventoryError",
-      code: "DUPLICATE_HOLDER_ACCOUNT",
+    holders = await inventory.listHolderAccounts({ includeArchived: false });
+    expect(holders[0]).toMatchObject({
+      inStockCount: 0,
+      outOfStockCount: 2,
+      isInStock: false,
     });
-
-    const renamed = await inventory.updateHolderAccount(asiaB.id, {
-      gameServer: "Asia",
-      inGameName: "SecretHolderB2",
-      notes: "Updated note",
-    });
-    expect(renamed.inGameName).toBe("SecretHolderB2");
-
-    clock.advanceByMs(30_000);
-    const archived = await inventory.archiveHolderAccount(foundry.id);
-    expect(archived.archivedAt?.toISOString()).toBe("2026-12-06T15:00:30.000Z");
-
-    const activeOnly = await inventory.listHolderAccounts({
-      includeArchived: false,
-    });
-    expect(activeOnly).toHaveLength(2);
-    expect(
-      await inventory.listHolderAccounts({ includeArchived: true }),
-    ).toHaveLength(3);
   });
 
-  it("aggregates multi-holder Card Instances into live Server Stock, enforces 0-3 cap, supports Refill, and never leaks Holder IGN publicly", async () => {
+  it("aggregates multi-holder Card Instances into live Server Stock, enforces 0-3 DB cap, and keeps Holder IGN private", async () => {
     const img = await makePng();
     const card = await catalog.createProfileCard(
       {
-        title: "ML Luna Galactic",
         description: "Multi-server edition",
         priceUsdCents: 2000,
         priceVnd: 350000,
         tagIds: [],
         newTagNames: ["Moonlight"],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "PrivateAsiaIGN1",
+            remainingGifts: 2,
+          },
+          {
+            gameServer: "Asia",
+            holderInGameName: "PrivateAsiaIGN2",
+            remainingGifts: 3,
+          },
+          {
+            gameServer: "Foundry",
+            holderInGameName: "PrivateFoundryIGN",
+            remainingGifts: 1,
+          },
+        ],
       },
       img,
     );
 
-    const asia1 = await inventory.createHolderAccount({
-      gameServer: "Asia",
-      inGameName: "PrivateAsiaIGN1",
-    });
-    const asia2 = await inventory.createHolderAccount({
-      gameServer: "Asia",
-      inGameName: "PrivateAsiaIGN2",
-    });
-    const foundry1 = await inventory.createHolderAccount({
-      gameServer: "Foundry",
-      inGameName: "PrivateFoundryIGN",
-    });
-
-    const instAsia1 = await inventory.upsertCardInstance({
-      profileCardId: card.id,
-      holderAccountId: asia1.id,
-      remainingGifts: 2,
-    });
-    await inventory.upsertCardInstance({
-      profileCardId: card.id,
-      holderAccountId: asia2.id,
-      remainingGifts: 3,
-    });
-    await inventory.upsertCardInstance({
-      profileCardId: card.id,
-      holderAccountId: foundry1.id,
-      remainingGifts: 1,
-    });
-
-    // Public Server Stock sums active instances per server: Asia = 2 + 3 = 5, Foundry = 1
     const publicDetail = await catalog.getPublicProfileCardBySlug(card.slug);
     expect(publicDetail).not.toBeNull();
     expect(publicDetail!.serverStock).toEqual({
@@ -158,105 +171,76 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
       Foundry: 1,
     });
 
-    // Security invariant: public catalog payload NEVER contains Holder Account IGNs
     const serialized = JSON.stringify(publicDetail);
     expect(serialized).not.toContain("PrivateAsiaIGN1");
     expect(serialized).not.toContain("PrivateAsiaIGN2");
     expect(serialized).not.toContain("PrivateFoundryIGN");
 
-    // Adjust to 0 then Refill back to 3
-    await inventory.updateCardInstanceStock(instAsia1.id, {
-      remainingGifts: 0,
-    });
-    expect(
-      (await catalog.getPublicProfileCardBySlug(card.slug))!.serverStock.Asia,
-    ).toBe(3);
-
-    clock.advanceByMs(120_000);
-    const refilled = await inventory.refillCardInstance(instAsia1.id, {});
-    expect(refilled.remainingGifts).toBe(3);
-    expect(refilled.lastRefilledAt?.toISOString()).toBe(
-      "2026-12-06T15:02:00.000Z",
-    );
-    expect(
-      (await catalog.getPublicProfileCardBySlug(card.slug))!.serverStock.Asia,
-    ).toBe(6);
-
-    // Archiving a Holder Account immediately removes its copies from public Server Stock
-    await inventory.archiveHolderAccount(asia2.id);
-    expect(
-      (await catalog.getPublicProfileCardBySlug(card.slug))!.serverStock.Asia,
-    ).toBe(3);
-
     // Database CHECK constraint enforces 0..3 even at raw SQL level
+    const instId = card.instances![0]!.id;
     await expect(
-      db.prisma.$executeRaw`UPDATE "card_instance" SET "remainingGifts" = 4 WHERE id = ${instAsia1.id}`,
+      db.prisma.$executeRaw`UPDATE "card_instance" SET "remainingGifts" = 4 WHERE id = ${instId}`,
     ).rejects.toThrow();
 
-    // Downward Refill is rejected (instance currently at 3 cannot be refilled down to 1)
-    await expect(
-      inventory.refillCardInstance(instAsia1.id, { remainingGifts: 1 }),
-    ).rejects.toMatchObject({
-      name: "InventoryError",
-      code: "INVALID_REFILL_COUNT",
-    });
-
     // Holder Account with existing Card Instances cannot change Game Server
+    const asiaHolderId = card.instances!.find(
+      (i) => i.holderInGameName === "PrivateAsiaIGN1",
+    )!.holderAccountId;
     await expect(
-      inventory.updateHolderAccount(asia1.id, {
+      inventory.updateHolderAccount(asiaHolderId, {
         gameServer: "Global",
-        inGameName: asia1.inGameName,
+        inGameName: "PrivateAsiaIGN1",
       }),
     ).rejects.toMatchObject({
       name: "InventoryError",
       code: "HOLDER_SERVER_IMMUTABLE",
     });
+
+    // Editing IGN preserves game server cleanly
+    const renamed = await inventory.updateHolderAccount(asiaHolderId, {
+      gameServer: "Asia",
+      inGameName: "PrivateAsiaIGN1Renamed",
+      notes: "Primary",
+    });
+    expect(renamed.inGameName).toBe("PrivateAsiaIGN1Renamed");
   });
 
   it("filters public Profile Cards by Game Server combined with Tag and substring/multi-word server search", async () => {
     const img = await makePng();
     const asiaCard = await catalog.createProfileCard(
       {
-        title: "Crimson Blade",
         description: "Dragon theme design",
         priceUsdCents: 1500,
         priceVnd: 250000,
         tagIds: [],
         newTagNames: ["Dragon"],
+        allocations: [
+          {
+            gameServer: "Asia",
+            holderInGameName: "AsiaStockHolder",
+            remainingGifts: 2,
+          },
+        ],
       },
       img,
     );
     const foundryCard = await catalog.createProfileCard(
       {
-        title: "Neon Valkyrie",
         description: "Mecha style design",
         priceUsdCents: 1600,
         priceVnd: 270000,
         tagIds: [],
         newTagNames: ["Dragon", "Mecha"],
+        allocations: [
+          {
+            gameServer: "Foundry",
+            holderInGameName: "FoundryStockHolder",
+            remainingGifts: 3,
+          },
+        ],
       },
       img,
     );
-
-    const asiaHolder = await inventory.createHolderAccount({
-      gameServer: "Asia",
-      inGameName: "AsiaStockHolder",
-    });
-    const foundryHolder = await inventory.createHolderAccount({
-      gameServer: "Foundry",
-      inGameName: "FoundryStockHolder",
-    });
-
-    await inventory.upsertCardInstance({
-      profileCardId: asiaCard.id,
-      holderAccountId: asiaHolder.id,
-      remainingGifts: 2,
-    });
-    await inventory.upsertCardInstance({
-      profileCardId: foundryCard.id,
-      holderAccountId: foundryHolder.id,
-      remainingGifts: 3,
-    });
 
     const foundryOnly = await catalog.listPublicProfileCards({
       server: "Foundry",
@@ -274,7 +258,6 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     });
     expect(globalNone).toHaveLength(0);
 
-    // Searching by server name/substring/multi-word matches even when card title & description omit the server name
     const searchFoundry = await catalog.listPublicProfileCards({
       q: "Foundry",
     });
@@ -283,12 +266,6 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     const searchSubstring = await catalog.listPublicProfileCards({ q: "Foun" });
     expect(searchSubstring.map((c) => c.id)).toEqual([foundryCard.id]);
 
-    const searchMultiWord = await catalog.listPublicProfileCards({
-      q: "Valkyrie Foundry",
-    });
-    expect(searchMultiWord.map((c) => c.id)).toEqual([foundryCard.id]);
-
-    // Invalid explicit server filter is rejected by Zod
     await expect(
       catalog.listPublicProfileCards({ server: "Mars" }),
     ).rejects.toThrow();
@@ -298,7 +275,6 @@ describe("Inventory: Holder Accounts, Card Instances (0-3 Cap), Refills & Live S
     const img = await makePng();
     const card = await catalog.createProfileCard(
       {
-        title: "Test Card",
         description: "",
         priceUsdCents: 1000,
         priceVnd: 180000,

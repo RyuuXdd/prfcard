@@ -1,8 +1,22 @@
 import { z } from "zod";
-import { gameServerSchema } from "@/shared/domain/game-server";
+import {
+  gameServerSchema,
+  MAX_GIFTS_PER_CARD_INSTANCE,
+} from "@/shared/domain/game-server";
 import { entityIdSchema } from "@/shared/validation/id.schema";
 
 export { entityIdSchema };
+
+export const PROFILE_CARD_CODE_PREFIX = "XDD";
+
+export function formatProfileCardCode(codeNumber: number): string {
+  const normalized = Math.max(1, Math.trunc(codeNumber));
+  return `${PROFILE_CARD_CODE_PREFIX}-${String(normalized).padStart(3, "0")}`;
+}
+
+export function formatProfileCardSlug(codeNumber: number): string {
+  return formatProfileCardCode(codeNumber).toLowerCase();
+}
 
 export function slugify(raw: string): string {
   return raw
@@ -58,12 +72,36 @@ const trimmedTagNameArray = z
   .optional()
   .default([]);
 
+export const cardAllocationInputSchema = z
+  .object({
+    gameServer: gameServerSchema,
+    holderAccountId: entityIdSchema.optional(),
+    holderInGameName: z
+      .string()
+      .trim()
+      .min(1, "Holder Account in-game name is required")
+      .max(60, "In-game name must be 60 characters or fewer")
+      .optional(),
+    remainingGifts: z
+      .number()
+      .int("Remaining gifts must be a whole number")
+      .min(0, "Remaining gifts cannot be negative")
+      .max(
+        MAX_GIFTS_PER_CARD_INSTANCE,
+        `Each Card Instance can hold at most ${MAX_GIFTS_PER_CARD_INSTANCE} gifts`,
+      ),
+  })
+  .refine(
+    (entry) =>
+      Boolean(entry.holderAccountId) ||
+      Boolean(entry.holderInGameName && entry.holderInGameName.length > 0),
+    {
+      message:
+        "Each Game Server allocation must select or enter a Holder Account IGN.",
+    },
+  );
+
 export const createProfileCardSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Profile Card title is required")
-    .max(120, "Title must be 120 characters or fewer"),
   description: z
     .string()
     .trim()
@@ -82,6 +120,7 @@ export const createProfileCardSchema = z.object({
     .max(500_000_000),
   tagIds: z.array(entityIdSchema).max(20).optional().default([]),
   newTagNames: trimmedTagNameArray,
+  allocations: z.array(cardAllocationInputSchema).max(30).optional(),
 });
 
 export const updateProfileCardSchema = createProfileCardSchema;
@@ -96,6 +135,16 @@ export const CATALOG_SORT_OPTIONS = [
 export type CatalogSort = (typeof CATALOG_SORT_OPTIONS)[number];
 
 export const catalogSortSchema = z.enum(CATALOG_SORT_OPTIONS);
+
+export const CATALOG_STOCK_FILTERS = [
+  "all",
+  "in_stock",
+  "out_of_stock",
+] as const;
+
+export type CatalogStockFilter = (typeof CATALOG_STOCK_FILTERS)[number];
+
+export const catalogStockFilterSchema = z.enum(CATALOG_STOCK_FILTERS);
 
 export const catalogQuerySchema = z.object({
   q: z
@@ -116,6 +165,13 @@ export const catalogQuerySchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined))
     .pipe(gameServerSchema.optional()),
+  stock: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v.toLowerCase() : undefined))
+    .pipe(catalogStockFilterSchema.optional())
+    .transform((v): CatalogStockFilter => v ?? "all"),
   sort: z
     .string()
     .trim()
@@ -127,6 +183,7 @@ export const catalogQuerySchema = z.object({
 
 export type CreateTagInput = z.input<typeof createTagSchema>;
 export type UpdateTagInput = z.input<typeof updateTagSchema>;
+export type CardAllocationInput = z.input<typeof cardAllocationInputSchema>;
 export type CreateProfileCardInput = z.input<typeof createProfileCardSchema>;
 export type UpdateProfileCardInput = z.input<typeof updateProfileCardSchema>;
 export type CatalogQueryInput = z.input<typeof catalogQuerySchema>;

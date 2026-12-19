@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   GameServer as PrismaGameServer,
+  Prisma,
   PrismaClient,
 } from "@/generated/prisma/client";
 import {
@@ -10,7 +11,10 @@ import {
 import type { Clock } from "@/shared/clock/clock";
 import {
   createEmptyServerStockMap,
+  getTotalServerStock,
   matchGameServersInQuery,
+  MAX_CARDS_PER_HOLDER_ACCOUNT,
+  type GameServer,
   type ServerStockMap,
 } from "@/shared/domain/game-server";
 import type {
@@ -23,9 +27,12 @@ import {
   createProfileCardSchema,
   createTagSchema,
   entityIdSchema,
+  formatProfileCardCode,
+  formatProfileCardSlug,
   slugify,
   updateProfileCardSchema,
   updateTagSchema,
+  type CardAllocationInput,
   type CatalogQueryInput,
   type CreateProfileCardInput,
   type CreateTagInput,
@@ -37,7 +44,11 @@ import type { WatermarkService } from "./watermark.service";
 export type CatalogErrorCode =
   | "DUPLICATE_TAG"
   | "TAG_NOT_FOUND"
-  | "CARD_NOT_FOUND";
+  | "CARD_NOT_FOUND"
+  | "HOLDER_ACCOUNT_NOT_FOUND"
+  | "HOLDER_SERVER_MISMATCH"
+  | "HOLDER_CAPACITY_EXCEEDED"
+  | "DUPLICATE_ALLOCATION_HOLDER";
 
 export class CatalogError extends Error {
   public readonly code: CatalogErrorCode;
@@ -55,8 +66,17 @@ export interface TagRecord {
   slug: string;
 }
 
+export interface SellerCardInstanceSummary {
+  id: string;
+  gameServer: GameServer;
+  holderAccountId: string;
+  holderInGameName: string;
+  remainingGifts: number;
+}
+
 export interface ProfileCardRecord {
   id: string;
+  codeNumber: number;
   slug: string;
   title: string;
   description: string;
@@ -69,10 +89,12 @@ export interface ProfileCardRecord {
   updatedAt: Date;
   tags: TagRecord[];
   serverStock: ServerStockMap;
+  instances?: SellerCardInstanceSummary[];
 }
 
 interface PrismaCardWithTagsAndStock {
   id: string;
+  codeNumber: number;
   slug: string;
   title: string;
   description: string;
@@ -91,8 +113,13 @@ interface PrismaCardWithTagsAndStock {
     };
   }>;
   cardInstances?: Array<{
+    id: string;
     gameServer: PrismaGameServer;
+    holderAccountId: string;
     remainingGifts: number;
+    holderAccount?: {
+      inGameName: string;
+    };
   }>;
 }
 
@@ -113,9 +140,13 @@ function buildServerStock(
   return stock;
 }
 
-function mapCard(row: PrismaCardWithTagsAndStock): ProfileCardRecord {
-  return {
+function mapCard(
+  row: PrismaCardWithTagsAndStock,
+  options: { includeSellerInstances: boolean },
+): ProfileCardRecord {
+  const base: ProfileCardRecord = {
     id: row.id,
+    codeNumber: row.codeNumber,
     slug: row.slug,
     title: row.title,
     description: row.description,
@@ -135,9 +166,27 @@ function mapCard(row: PrismaCardWithTagsAndStock): ProfileCardRecord {
       .sort((a, b) => a.name.localeCompare(b.name)),
     serverStock: buildServerStock(row.cardInstances),
   };
+
+  if (options.includeSellerInstances) {
+    base.instances = (row.cardInstances ?? [])
+      .map((instance) => ({
+        id: instance.id,
+        gameServer: fromPrismaGameServer(instance.gameServer),
+        holderAccountId: instance.holderAccountId,
+        holderInGameName: instance.holderAccount?.inGameName ?? "",
+        remainingGifts: instance.remainingGifts,
+      }))
+      .sort(
+        (a, b) =>
+          a.gameServer.localeCompare(b.gameServer) ||
+          a.holderInGameName.localeCompare(b.holderInGameName),
+      );
+  }
+
+  return base;
 }
 
-function buildCardInclude() {
+function buildPublicCardInclude() {
   return {
     tags: { include: { tag: true } },
     cardInstances: {
@@ -146,8 +195,33 @@ function buildCardInclude() {
         holderAccount: { archivedAt: null },
       },
       select: {
+        id: true,
         gameServer: true,
+        holderAccountId: true,
         remainingGifts: true,
+      },
+    },
+  };
+}
+
+function buildSellerCardInclude() {
+  return {
+    tags: { include: { tag: true } },
+    cardInstances: {
+      where: {
+        archivedAt: null,
+        holderAccount: { archivedAt: null },
+      },
+      select: {
+        id: true,
+        gameServer: true,
+        holderAccountId: true,
+        remainingGifts: true,
+        holderAccount: {
+          select: {
+            inGameName: true,
+          },
+        },
       },
     },
   };
@@ -244,13 +318,15 @@ export class CatalogService {
   }
 
   private async resolveTagIds(
+    tx: Prisma.TransactionClient,
     existingTagIds: string[],
     newTagNames: string[],
+    now: Date,
   ): Promise<string[]> {
     const resolved = new Set<string>();
 
     if (existingTagIds.length > 0) {
-      const found = await this.prisma.tag.findMany({
+      const found = await tx.tag.findMany({
         where: { id: { in: existingTagIds } },
         select: { id: true },
       });
@@ -259,13 +335,12 @@ export class CatalogService {
       }
     }
 
-    const now = this.clock.now();
     for (const rawName of newTagNames) {
       const slug = slugify(rawName);
       if (!slug) {
         continue;
       }
-      const tag = await this.prisma.tag.upsert({
+      const tag = await tx.tag.upsert({
         where: { slug },
         update: {},
         create: {
@@ -282,24 +357,185 @@ export class CatalogService {
     return [...resolved];
   }
 
-  private async generateUniqueCardSlug(
-    title: string,
-    excludeId?: string,
-  ): Promise<string> {
-    const base = slugify(title) || "profile-card";
-    let candidate = base;
-    let suffix = 2;
+  private async allocateNextCardCodeNumber(
+    tx: Prisma.TransactionClient,
+  ): Promise<number> {
+    const rows = await tx.$queryRaw<Array<{ nextCode: bigint | number }>>`
+      SELECT nextval(pg_get_serial_sequence('profile_card', 'codeNumber')) AS "nextCode"
+    `;
+    const next = rows[0]?.nextCode;
+    return Number(next ?? 1);
+  }
 
-    while (true) {
-      const existing = await this.prisma.profileCard.findUnique({
-        where: { slug: candidate },
-        select: { id: true },
-      });
-      if (!existing || existing.id === excludeId) {
-        return candidate;
+  private async syncCardAllocations(
+    tx: Prisma.TransactionClient,
+    profileCardId: string,
+    allocations: Array<ReturnType<typeof createProfileCardSchema.parse>["allocations"] extends (infer T)[] | undefined ? T : never>,
+    now: Date,
+  ): Promise<void> {
+    const existingInstances = await tx.cardInstance.findMany({
+      where: { profileCardId },
+      select: {
+        id: true,
+        holderAccountId: true,
+        remainingGifts: true,
+      },
+    });
+    const existingByHolderId = new Map(
+      existingInstances.map((row) => [row.holderAccountId, row]),
+    );
+    const previousHolderIds = new Set(
+      existingInstances.map((row) => row.holderAccountId),
+    );
+
+    const resolvedAllocations: Array<{
+      holderAccountId: string;
+      gameServer: PrismaGameServer;
+      remainingGifts: number;
+    }> = [];
+    const seenHolderIds = new Set<string>();
+
+    for (const entry of allocations) {
+      const prismaServer = toPrismaGameServer(entry.gameServer);
+      let holderId: string;
+
+      if (entry.holderAccountId) {
+        const existingHolder = await tx.holderAccount.findUnique({
+          where: { id: entry.holderAccountId },
+          select: { id: true, gameServer: true, archivedAt: true },
+        });
+        if (!existingHolder || existingHolder.archivedAt !== null) {
+          throw new CatalogError(
+            "HOLDER_ACCOUNT_NOT_FOUND",
+            "Selected Holder Account not found or archived.",
+          );
+        }
+        if (existingHolder.gameServer !== prismaServer) {
+          throw new CatalogError(
+            "HOLDER_SERVER_MISMATCH",
+            `Holder Account does not belong to Game Server ${entry.gameServer}.`,
+          );
+        }
+        holderId = existingHolder.id;
+      } else {
+        const ign = entry.holderInGameName!.trim();
+        const existingByName = await tx.holderAccount.findFirst({
+          where: {
+            gameServer: prismaServer,
+            archivedAt: null,
+            inGameName: { equals: ign, mode: "insensitive" },
+          },
+          select: { id: true },
+        });
+        if (existingByName) {
+          holderId = existingByName.id;
+        } else {
+          const createdHolder = await tx.holderAccount.create({
+            data: {
+              gameServer: prismaServer,
+              inGameName: ign,
+              notes: "",
+              createdAt: now,
+              updatedAt: now,
+            },
+            select: { id: true },
+          });
+          holderId = createdHolder.id;
+        }
       }
-      candidate = `${base}-${suffix}`;
-      suffix += 1;
+
+      if (seenHolderIds.has(holderId)) {
+        throw new CatalogError(
+          "DUPLICATE_ALLOCATION_HOLDER",
+          "Cannot assign the same Holder Account twice to the same Profile Card.",
+        );
+      }
+      seenHolderIds.add(holderId);
+
+      if (!existingByHolderId.has(holderId)) {
+        const currentCardCount = await tx.cardInstance.count({
+          where: {
+            holderAccountId: holderId,
+            archivedAt: null,
+          },
+        });
+        if (currentCardCount >= MAX_CARDS_PER_HOLDER_ACCOUNT) {
+          throw new CatalogError(
+            "HOLDER_CAPACITY_EXCEEDED",
+            `Holder Account already holds the maximum of ${MAX_CARDS_PER_HOLDER_ACCOUNT} Profile Cards.`,
+          );
+        }
+      }
+
+      resolvedAllocations.push({
+        holderAccountId: holderId,
+        gameServer: prismaServer,
+        remainingGifts: entry.remainingGifts,
+      });
+    }
+
+    for (const item of resolvedAllocations) {
+      const prior = existingByHolderId.get(item.holderAccountId);
+      const isRefill = prior !== undefined && item.remainingGifts > prior.remainingGifts;
+      await tx.cardInstance.upsert({
+        where: {
+          profileCardId_holderAccountId: {
+            profileCardId,
+            holderAccountId: item.holderAccountId,
+          },
+        },
+        create: {
+          profileCardId,
+          holderAccountId: item.holderAccountId,
+          gameServer: item.gameServer,
+          remainingGifts: item.remainingGifts,
+          lastRefilledAt: item.remainingGifts > 0 ? now : null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        update: {
+          gameServer: item.gameServer,
+          remainingGifts: item.remainingGifts,
+          archivedAt: null,
+          ...(isRefill ? { lastRefilledAt: now } : {}),
+          updatedAt: now,
+        },
+      });
+    }
+
+    const removedHolderIds: string[] = [];
+    for (const prevHolderId of previousHolderIds) {
+      if (!seenHolderIds.has(prevHolderId)) {
+        removedHolderIds.push(prevHolderId);
+      }
+    }
+
+    if (removedHolderIds.length > 0) {
+      await tx.cardInstance.deleteMany({
+        where: {
+          profileCardId,
+          holderAccountId: { in: removedHolderIds },
+        },
+      });
+
+      await this.pruneOrphanHolderAccounts(tx, removedHolderIds);
+    }
+  }
+
+  private async pruneOrphanHolderAccounts(
+    tx: Prisma.TransactionClient,
+    candidateHolderIds: string[],
+  ): Promise<void> {
+    const uniqueIds = [...new Set(candidateHolderIds)];
+    for (const holderAccountId of uniqueIds) {
+      const remainingInstances = await tx.cardInstance.count({
+        where: { holderAccountId },
+      });
+      if (remainingInstances === 0) {
+        await tx.holderAccount
+          .delete({ where: { id: holderAccountId } })
+          .catch(() => undefined);
+      }
     }
   }
 
@@ -311,29 +547,48 @@ export class CatalogService {
     const stored = await this.watermarkAndStorePreview(previewImageBuffer);
 
     try {
-      const tagIds = await this.resolveTagIds(parsed.tagIds, parsed.newTagNames);
-      const slug = await this.generateUniqueCardSlug(parsed.title);
       const now = this.clock.now();
+      const created = await this.prisma.$transaction(async (tx) => {
+        const tagIds = await this.resolveTagIds(
+          tx,
+          parsed.tagIds,
+          parsed.newTagNames,
+          now,
+        );
+        const codeNumber = await this.allocateNextCardCodeNumber(tx);
+        const title = formatProfileCardCode(codeNumber);
+        const slug = formatProfileCardSlug(codeNumber);
 
-      const created = await this.prisma.profileCard.create({
-        data: {
-          slug,
-          title: parsed.title,
-          description: parsed.description,
-          priceUsdCents: parsed.priceUsdCents,
-          priceVnd: parsed.priceVnd,
-          previewImageKey: stored.key,
-          previewImageUrl: stored.publicUrl,
-          createdAt: now,
-          updatedAt: now,
-          tags: {
-            create: tagIds.map((tagId) => ({ tagId })),
+        const card = await tx.profileCard.create({
+          data: {
+            codeNumber,
+            slug,
+            title,
+            description: parsed.description,
+            priceUsdCents: parsed.priceUsdCents,
+            priceVnd: parsed.priceVnd,
+            previewImageKey: stored.key,
+            previewImageUrl: stored.publicUrl,
+            createdAt: now,
+            updatedAt: now,
+            tags: {
+              create: tagIds.map((tagId) => ({ tagId })),
+            },
           },
-        },
-        include: buildCardInclude(),
+          select: { id: true },
+        });
+
+        if (parsed.allocations && parsed.allocations.length > 0) {
+          await this.syncCardAllocations(tx, card.id, parsed.allocations, now);
+        }
+
+        return tx.profileCard.findUniqueOrThrow({
+          where: { id: card.id },
+          include: buildSellerCardInclude(),
+        });
       });
 
-      return mapCard(created);
+      return mapCard(created, { includeSellerInstances: true });
     } catch (error) {
       await this.storage.delete(stored.key).catch(() => undefined);
       throw error;
@@ -368,29 +623,39 @@ export class CatalogService {
     }
 
     try {
-      const tagIds = await this.resolveTagIds(parsed.tagIds, parsed.newTagNames);
-      const nextSlug =
-        existing.title === parsed.title
-          ? existing.slug
-          : await this.generateUniqueCardSlug(parsed.title, validId);
+      const now = this.clock.now();
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const tagIds = await this.resolveTagIds(
+          tx,
+          parsed.tagIds,
+          parsed.newTagNames,
+          now,
+        );
 
-      const updated = await this.prisma.profileCard.update({
-        where: { id: validId },
-        data: {
-          slug: nextSlug,
-          title: parsed.title,
-          description: parsed.description,
-          priceUsdCents: parsed.priceUsdCents,
-          priceVnd: parsed.priceVnd,
-          previewImageKey: nextImageKey,
-          previewImageUrl: nextImageUrl,
-          updatedAt: this.clock.now(),
-          tags: {
-            deleteMany: {},
-            create: tagIds.map((tagId) => ({ tagId })),
+        await tx.profileCard.update({
+          where: { id: validId },
+          data: {
+            description: parsed.description,
+            priceUsdCents: parsed.priceUsdCents,
+            priceVnd: parsed.priceVnd,
+            previewImageKey: nextImageKey,
+            previewImageUrl: nextImageUrl,
+            updatedAt: now,
+            tags: {
+              deleteMany: {},
+              create: tagIds.map((tagId) => ({ tagId })),
+            },
           },
-        },
-        include: buildCardInclude(),
+        });
+
+        if (parsed.allocations !== undefined) {
+          await this.syncCardAllocations(tx, validId, parsed.allocations, now);
+        }
+
+        return tx.profileCard.findUniqueOrThrow({
+          where: { id: validId },
+          include: buildSellerCardInclude(),
+        });
       });
 
       if (newlyStoredKey && existing.previewImageKey !== newlyStoredKey) {
@@ -399,7 +664,7 @@ export class CatalogService {
           .catch(() => undefined);
       }
 
-      return mapCard(updated);
+      return mapCard(updated, { includeSellerInstances: true });
     } catch (error) {
       if (newlyStoredKey) {
         await this.storage.delete(newlyStoredKey).catch(() => undefined);
@@ -424,10 +689,10 @@ export class CatalogService {
         archivedAt: existing.archivedAt ?? now,
         updatedAt: now,
       },
-      include: buildCardInclude(),
+      include: buildSellerCardInclude(),
     });
 
-    return mapCard(updated);
+    return mapCard(updated, { includeSellerInstances: true });
   }
 
   async restoreProfileCard(id: string): Promise<ProfileCardRecord> {
@@ -446,10 +711,55 @@ export class CatalogService {
         archivedAt: null,
         updatedAt: now,
       },
-      include: buildCardInclude(),
+      include: buildSellerCardInclude(),
     });
 
-    return mapCard(updated);
+    return mapCard(updated, { includeSellerInstances: true });
+  }
+
+  async deleteProfileCardPermanently(
+    id: string,
+  ): Promise<{ deletedId: string; removedHolderAccountIds: string[] }> {
+    const validId = entityIdSchema.parse(id);
+    const existing = await this.prisma.profileCard.findUnique({
+      where: { id: validId },
+      select: {
+        id: true,
+        previewImageKey: true,
+        cardInstances: {
+          select: { holderAccountId: true },
+        },
+      },
+    });
+    if (!existing) {
+      throw new CatalogError("CARD_NOT_FOUND", "Profile Card not found.");
+    }
+
+    const candidateHolderIds = [
+      ...new Set(existing.cardInstances.map((ci) => ci.holderAccountId)),
+    ];
+
+    const removedHolderAccountIds = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.profileCard.delete({ where: { id: validId } });
+
+        const removed: string[] = [];
+        for (const holderAccountId of candidateHolderIds) {
+          const remainingCount = await tx.cardInstance.count({
+            where: { holderAccountId },
+          });
+          if (remainingCount === 0) {
+            await tx.holderAccount.delete({ where: { id: holderAccountId } });
+            removed.push(holderAccountId);
+          }
+        }
+        return removed;
+      },
+    );
+
+    await this.storage.delete(existing.previewImageKey).catch(() => undefined);
+
+    return { deletedId: validId, removedHolderAccountIds };
   }
 
   async listPublicProfileCards(
@@ -460,21 +770,35 @@ export class CatalogService {
       ? matchGameServersInQuery(parsed.q)
       : [];
 
+    const prismaServer = parsed.server
+      ? toPrismaGameServer(parsed.server)
+      : undefined;
+
     const rows = await this.prisma.profileCard.findMany({
       where: {
         archivedAt: null,
-        ...(parsed.server
+        ...(prismaServer && parsed.stock === "in_stock"
           ? {
               cardInstances: {
                 some: {
-                  gameServer: toPrismaGameServer(parsed.server),
+                  gameServer: prismaServer,
                   remainingGifts: { gt: 0 },
                   archivedAt: null,
                   holderAccount: { archivedAt: null },
                 },
               },
             }
-          : {}),
+          : prismaServer && parsed.stock === "all"
+            ? {
+                cardInstances: {
+                  some: {
+                    gameServer: prismaServer,
+                    archivedAt: null,
+                    holderAccount: { archivedAt: null },
+                  },
+                },
+              }
+            : {}),
         ...(parsed.tagSlug
           ? {
               tags: {
@@ -520,7 +844,7 @@ export class CatalogService {
             }
           : {}),
       },
-      include: buildCardInclude(),
+      include: buildPublicCardInclude(),
       orderBy:
         parsed.sort === "oldest"
           ? { createdAt: "asc" }
@@ -531,11 +855,26 @@ export class CatalogService {
               : { createdAt: "desc" },
     });
 
-    const mapped = rows.map(mapCard);
-    if (parsed.server) {
-      const targetServer = parsed.server;
-      return mapped.filter((card) => card.serverStock[targetServer] > 0);
+    const mapped = rows.map((row) =>
+      mapCard(row, { includeSellerInstances: false }),
+    );
+
+    if (parsed.stock === "in_stock") {
+      return mapped.filter((card) =>
+        parsed.server
+          ? card.serverStock[parsed.server] > 0
+          : getTotalServerStock(card.serverStock) > 0,
+      );
     }
+
+    if (parsed.stock === "out_of_stock") {
+      return mapped.filter((card) =>
+        parsed.server
+          ? card.serverStock[parsed.server] === 0
+          : getTotalServerStock(card.serverStock) === 0,
+      );
+    }
+
     return mapped;
   }
 
@@ -552,10 +891,10 @@ export class CatalogService {
         slug: parsedSlug.data,
         archivedAt: null,
       },
-      include: buildCardInclude(),
+      include: buildPublicCardInclude(),
     });
 
-    return row ? mapCard(row) : null;
+    return row ? mapCard(row, { includeSellerInstances: false }) : null;
   }
 
   async listSellerProfileCards(options?: {
@@ -563,10 +902,12 @@ export class CatalogService {
   }): Promise<ProfileCardRecord[]> {
     const rows = await this.prisma.profileCard.findMany({
       where: options?.includeArchived ? {} : { archivedAt: null },
-      include: buildCardInclude(),
+      include: buildSellerCardInclude(),
       orderBy: [{ archivedAt: "asc" }, { createdAt: "desc" }],
     });
 
-    return rows.map(mapCard);
+    return rows.map((row) => mapCard(row, { includeSellerInstances: true }));
   }
 }
+
+export type { CardAllocationInput };
