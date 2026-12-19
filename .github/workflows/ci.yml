@@ -33,7 +33,6 @@ jobs:
       SELLER_BOOTSTRAP_EMAIL: seller@prfcard.test
       SELLER_BOOTSTRAP_PASSWORD: CiSellerPassword123!
       SELLER_BOOTSTRAP_NAME: prfcard CI Seller
-      NEXT_PUBLIC_DISCORD_CONTACT_URL: https://discord.com/users/prfcard-ci
 
     steps:
       - name: Checkout repository

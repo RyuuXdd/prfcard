@@ -1,11 +1,11 @@
 import { ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { OWNER_CONTACT } from "@/shared/domain/owner-contact";
 
 export interface DiscordSafetyNoticeProps {
   title: string;
   body: string;
   safetyBefore: string;
-  handle: string;
   safetyAfter: string;
   className?: string;
   testId?: string;
@@ -15,7 +15,6 @@ export function DiscordSafetyNotice({
   title,
   body,
   safetyBefore,
-  handle,
   safetyAfter,
   className,
   testId,
@@ -41,7 +40,7 @@ export function DiscordSafetyNotice({
         <p>
           <span>{safetyBefore}</span>
           <code className="rounded bg-warning/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground">
-            {handle}
+            {OWNER_CONTACT.discordHandle}
           </code>
           <span>{safetyAfter}</span>
         </p>

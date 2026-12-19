@@ -21,10 +21,7 @@ import {
   type GameServer,
   type ServerStockMap,
 } from "@/shared/domain/game-server";
-import {
-  DEFAULT_DISCORD_CONTACT_URL,
-  DEFAULT_DISCORD_GALLERY_URL,
-} from "@/shared/env/env";
+import { OWNER_CONTACT } from "@/shared/domain/owner-contact";
 
 export interface ServerSelectorCardInfo {
   id: string;
@@ -35,8 +32,6 @@ export interface ServerSelectorCardInfo {
 export interface ServerSelectorProps {
   card: ServerSelectorCardInfo;
   serverStock: ServerStockMap;
-  discordUrl?: string;
-  galleryUrl?: string;
 }
 
 export function buildDiscordInquiryMessage(params: {
@@ -62,12 +57,7 @@ export function buildDiscordInquiryMessage(params: {
   return parts.join(" | ");
 }
 
-export function ServerSelector({
-  card,
-  serverStock,
-  discordUrl = DEFAULT_DISCORD_CONTACT_URL,
-  galleryUrl = DEFAULT_DISCORD_GALLERY_URL,
-}: ServerSelectorProps) {
+export function ServerSelector({ card, serverStock }: ServerSelectorProps) {
   const t = useTranslations("catalog");
   const tSafety = useTranslations("safety");
   const availableServers = getAvailableServers(serverStock);
@@ -227,7 +217,7 @@ export function ServerSelector({
 
         <div className="flex flex-wrap gap-2.5">
           <a
-            href={discordUrl}
+            href={OWNER_CONTACT.discordContactUrl}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="detail-discord-contact-link"
@@ -251,7 +241,7 @@ export function ServerSelector({
           </a>
 
           <a
-            href={galleryUrl}
+            href={OWNER_CONTACT.discordGalleryUrl}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="detail-discord-gallery-link"
@@ -268,7 +258,6 @@ export function ServerSelector({
           title={tSafety("impersonationTitle")}
           body={tSafety("impersonationBody")}
           safetyBefore={tSafety("impersonationSafetyBefore")}
-          handle={tSafety("impersonationHandle")}
           safetyAfter={tSafety("impersonationSafetyAfter")}
         />
       </div>

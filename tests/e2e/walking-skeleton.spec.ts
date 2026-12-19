@@ -6,8 +6,27 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
   }) => {
     const context = await browser.newContext({ locale: "vi-VN" });
     const page = await context.newPage();
+    const pageErrors: string[] = [];
+    const cspErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("console", (msg) => {
+      if (
+        msg.type() === "error" &&
+        /content security policy/i.test(msg.text())
+      ) {
+        cspErrors.push(msg.text());
+      }
+    });
 
-    await page.goto("/");
+    const homeRes = await page.goto("/");
+    expect(homeRes).not.toBeNull();
+    const headers = homeRes!.headers();
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["content-security-policy"]).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(headers["content-security-policy"]).toContain("base-uri 'self'");
 
     await expect(
       page.getByRole("heading", {
@@ -49,11 +68,19 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
       "href",
       "https://discord.com/users/664009119006720020",
     );
+    await expect(contactLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(galleryLink).toBeVisible();
     await expect(galleryLink).toHaveAttribute(
       "href",
       "https://discord.gg/gBqkQa8VV",
     );
+    await expect(galleryLink).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(
+      page.getByTestId("footer-discord-contact-link"),
+    ).toHaveAttribute("href", "https://discord.com/users/664009119006720020");
+    await expect(
+      page.getByTestId("footer-discord-gallery-link"),
+    ).toHaveAttribute("href", "https://discord.gg/gBqkQa8VV");
 
     const enText = await page.locator("body").innerText();
     expect(enText).not.toMatch(/Epic Seven/i);
@@ -110,6 +137,8 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
     });
     expect(webhookRes.status()).toBe(404);
 
+    expect(pageErrors).toEqual([]);
+    expect(cspErrors).toEqual([]);
     await context.close();
   });
 

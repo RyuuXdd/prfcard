@@ -180,8 +180,6 @@ describe("Showcase UI flows", () => {
             title: IN_STOCK_CARD.title,
           }}
           serverStock={IN_STOCK_CARD.serverStock}
-          discordUrl="https://discord.com/users/664009119006720020"
-          galleryUrl="https://discord.gg/gBqkQa8VV"
         />
       </NextIntlClientProvider>,
     );
@@ -189,6 +187,18 @@ describe("Showcase UI flows", () => {
     expect(screen.getByTestId("detail-server-global")).toBeDisabled();
     expect(screen.getByTestId("detail-discord-contact-link")).toHaveTextContent(
       /Contact Owner on Discord/i,
+    );
+    expect(screen.getByTestId("detail-discord-contact-link")).toHaveAttribute(
+      "href",
+      "https://discord.com/users/664009119006720020",
+    );
+    expect(screen.getByTestId("detail-discord-contact-link")).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    expect(screen.getByTestId("detail-discord-gallery-link")).toHaveAttribute(
+      "href",
+      "https://discord.gg/gBqkQa8VV",
     );
     expect(screen.getByTestId("detail-impersonation-warning")).toHaveTextContent(
       /@ryuuxdd/,
@@ -210,8 +220,6 @@ describe("Showcase UI flows", () => {
             title: OUT_OF_STOCK_CARD.title,
           }}
           serverStock={OUT_OF_STOCK_CARD.serverStock}
-          discordUrl="https://discord.com/users/664009119006720020"
-          galleryUrl="https://discord.gg/gBqkQa8VV"
         />
       </NextIntlClientProvider>,
     );

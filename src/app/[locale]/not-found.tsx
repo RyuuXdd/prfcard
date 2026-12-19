@@ -6,12 +6,10 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { getPublicDiscordContactUrl } from "@/shared/env/env";
 
 export default async function LocaleNotFoundPage() {
   const tStates = await getTranslations("states");
   const tCommon = await getTranslations("common");
-  const discordUrl = getPublicDiscordContactUrl(process.env);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -30,7 +28,7 @@ export default async function LocaleNotFoundPage() {
           />
         </PageContainer>
       </main>
-      <SiteFooter discordUrl={discordUrl} />
+      <SiteFooter />
     </div>
   );
 }

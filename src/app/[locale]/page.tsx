@@ -18,10 +18,7 @@ import {
   type CatalogSort,
   type CatalogStockFilter,
 } from "@/modules/catalog/catalog.schemas";
-import {
-  getPublicDiscordContactUrl,
-  getPublicDiscordGalleryUrl,
-} from "@/shared/env/env";
+import { OWNER_CONTACT } from "@/shared/domain/owner-contact";
 
 export const dynamic = "force-dynamic";
 
@@ -99,16 +96,9 @@ export default async function StorefrontHomePage({
 
   const t = await getTranslations("home");
   const tSafety = await getTranslations("safety");
-  const discordUrl = getPublicDiscordContactUrl(process.env);
-  const galleryUrl = getPublicDiscordGalleryUrl(process.env);
 
   return (
-    <PageShell
-      maxWidth="6xl"
-      discordUrl={discordUrl}
-      galleryUrl={galleryUrl}
-      mainClassName="gap-10"
-    >
+    <PageShell maxWidth="6xl" mainClassName="gap-10">
       <CatalogBrowser
         cards={cards}
         tags={tags}
@@ -133,13 +123,12 @@ export default async function StorefrontHomePage({
             title={tSafety("impersonationTitle")}
             body={tSafety("impersonationBody")}
             safetyBefore={tSafety("impersonationSafetyBefore")}
-            handle={tSafety("impersonationHandle")}
             safetyAfter={tSafety("impersonationSafetyAfter")}
           />
 
           <div className="flex flex-wrap items-center gap-3">
             <a
-              href={discordUrl}
+              href={OWNER_CONTACT.discordContactUrl}
               target="_blank"
               rel="noopener noreferrer"
               data-testid="discord-contact-link"
@@ -151,7 +140,7 @@ export default async function StorefrontHomePage({
             </a>
 
             <a
-              href={galleryUrl}
+              href={OWNER_CONTACT.discordGalleryUrl}
               target="_blank"
               rel="noopener noreferrer"
               data-testid="discord-gallery-link"

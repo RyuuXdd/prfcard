@@ -21,10 +21,6 @@ import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { getTotalServerStock } from "@/shared/domain/game-server";
-import {
-  getPublicDiscordContactUrl,
-  getPublicDiscordGalleryUrl,
-} from "@/shared/env/env";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +38,6 @@ export default async function ProfileCardDetailPage({
   }
 
   const t = await getTranslations("catalog");
-  const discordUrl = getPublicDiscordContactUrl(process.env);
-  const galleryUrl = getPublicDiscordGalleryUrl(process.env);
   const isOutOfStock = getTotalServerStock(card.serverStock) === 0;
 
   const deliverySteps = [
@@ -65,7 +59,7 @@ export default async function ProfileCardDetailPage({
   ];
 
   return (
-    <PageShell maxWidth="5xl" discordUrl={discordUrl} galleryUrl={galleryUrl}>
+    <PageShell maxWidth="5xl">
       <div>
         <Link
           href="/"
@@ -172,8 +166,6 @@ export default async function ProfileCardDetailPage({
                     title: card.title,
                   }}
                   serverStock={card.serverStock}
-                  discordUrl={discordUrl}
-                  galleryUrl={galleryUrl}
                 />
               </div>
             </CardContent>

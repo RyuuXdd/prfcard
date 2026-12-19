@@ -4,18 +4,9 @@ import { ExternalLink, Images, MessageSquare, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PageContainer } from "@/components/layout/page-container";
 import { Separator } from "@/components/ui/separator";
-import {
-  DEFAULT_DISCORD_CONTACT_URL,
-  DEFAULT_DISCORD_GALLERY_URL,
-} from "@/shared/env/env";
+import { OWNER_CONTACT } from "@/shared/domain/owner-contact";
 
-export function SiteFooter({
-  discordUrl = DEFAULT_DISCORD_CONTACT_URL,
-  galleryUrl = DEFAULT_DISCORD_GALLERY_URL,
-}: {
-  discordUrl?: string;
-  galleryUrl?: string;
-}) {
+export function SiteFooter() {
   const tBrand = useTranslations("brand");
   const tFooter = useTranslations("footer");
 
@@ -53,16 +44,17 @@ export function SiteFooter({
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
               <a
-                href={discordUrl}
+                href={OWNER_CONTACT.discordContactUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-testid="footer-discord-contact-link"
                 className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-secondary px-4 py-2 text-sm font-semibold text-secondary-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
                 <span>{tFooter("discordCta")}</span>
                 <ExternalLink className="size-4" aria-hidden="true" />
               </a>
               <a
-                href={galleryUrl}
+                href={OWNER_CONTACT.discordGalleryUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="footer-discord-gallery-link"

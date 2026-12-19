@@ -15,8 +15,6 @@ export interface PageShellProps {
   children: React.ReactNode;
   maxWidth?: keyof typeof MAX_WIDTH_CLASSES;
   showFooter?: boolean;
-  discordUrl?: string;
-  galleryUrl?: string;
   mainClassName?: string;
 }
 
@@ -24,8 +22,6 @@ export function PageShell({
   children,
   maxWidth = "6xl",
   showFooter = true,
-  discordUrl,
-  galleryUrl,
   mainClassName,
 }: PageShellProps) {
   return (
@@ -43,9 +39,7 @@ export function PageShell({
         {children}
       </main>
 
-      {showFooter ? (
-        <SiteFooter discordUrl={discordUrl} galleryUrl={galleryUrl} />
-      ) : null}
+      {showFooter ? <SiteFooter /> : null}
     </div>
   );
 }
