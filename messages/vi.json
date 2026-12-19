@@ -27,9 +27,10 @@
   },
   "safety": {
     "impersonationTitle": "Lưu ý tránh tài khoản giả mạo",
-    "impersonationBefore": "Khách hàng vui lòng chú ý nhắn tin đúng người. Tôi không chịu trách nhiệm nếu bạn nhắn tin hoặc giao dịch với tài khoản giả mạo — tôi chỉ sử dụng duy nhất một tài khoản Discord là ",
+    "impersonationBody": "Vui lòng kiểm tra kỹ để đảm bảo bạn đang trao đổi với đúng tài khoản trước khi thực hiện bất kỳ cuộc trò chuyện hay giao dịch nào. Tôi không chịu trách nhiệm đối với bất kỳ tổn thất hoặc sự cố nào phát sinh từ việc tương tác với các tài khoản giả mạo.",
+    "impersonationSafetyBefore": "Để đảm bảo an toàn, vui lòng lưu ý rằng tài khoản Discord chính thức duy nhất của tôi là ",
     "impersonationHandle": "@ryuuxdd",
-    "impersonationAfter": "."
+    "impersonationSafetyAfter": "."
   },
   "states": {
     "notFoundTitle": "Không tìm thấy trang",

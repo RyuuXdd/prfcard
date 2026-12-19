@@ -266,9 +266,10 @@ export function ServerSelector({
         <DiscordSafetyNotice
           testId="detail-impersonation-warning"
           title={tSafety("impersonationTitle")}
-          beforeHandle={tSafety("impersonationBefore")}
+          body={tSafety("impersonationBody")}
+          safetyBefore={tSafety("impersonationSafetyBefore")}
           handle={tSafety("impersonationHandle")}
-          afterHandle={tSafety("impersonationAfter")}
+          safetyAfter={tSafety("impersonationSafetyAfter")}
         />
       </div>
     </div>

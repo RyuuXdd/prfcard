@@ -3,18 +3,20 @@ import { cn } from "@/lib/utils";
 
 export interface DiscordSafetyNoticeProps {
   title: string;
-  beforeHandle: string;
+  body: string;
+  safetyBefore: string;
   handle: string;
-  afterHandle: string;
+  safetyAfter: string;
   className?: string;
   testId?: string;
 }
 
 export function DiscordSafetyNotice({
   title,
-  beforeHandle,
+  body,
+  safetyBefore,
   handle,
-  afterHandle,
+  safetyAfter,
   className,
   testId,
 }: DiscordSafetyNoticeProps) {
@@ -31,16 +33,19 @@ export function DiscordSafetyNotice({
         className="mt-0.5 size-4 shrink-0 text-warning"
         aria-hidden="true"
       />
-      <p className="space-x-1">
-        <strong className="font-semibold text-foreground">{title}:</strong>
-        <span>
-          {beforeHandle}
+      <div className="space-y-1.5">
+        <p>
+          <strong className="font-semibold text-foreground">{title}:</strong>{" "}
+          <span>{body}</span>
+        </p>
+        <p>
+          <span>{safetyBefore}</span>
           <code className="rounded bg-warning/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground">
             {handle}
           </code>
-          {afterHandle}
-        </span>
-      </p>
+          <span>{safetyAfter}</span>
+        </p>
+      </div>
     </div>
   );
 }
