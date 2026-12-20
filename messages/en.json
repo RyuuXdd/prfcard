@@ -23,7 +23,8 @@
   "common": {
     "skipToContent": "Skip to main content",
     "browseCards": "Browse Profile Cards",
-    "close": "Close"
+    "close": "Close",
+    "retry": "Try again"
   },
   "safety": {
     "impersonationTitle": "Beware of Impersonators",
@@ -33,7 +34,9 @@
   },
   "states": {
     "notFoundTitle": "Page not found",
-    "notFoundDescription": "The Profile Card or page you requested could not be found."
+    "notFoundDescription": "The Profile Card or page you requested could not be found.",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "We could not load this page right now. Please try again in a moment."
   },
   "footer": {
     "storefrontSummary": "Independent Profile Card showcase handcrafted by RyuuXdd, with manual In-Game Gift delivery arranged on Discord.",

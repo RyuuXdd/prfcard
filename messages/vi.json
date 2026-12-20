@@ -23,7 +23,8 @@
   "common": {
     "skipToContent": "Bỏ qua đến nội dung chính",
     "browseCards": "Xem danh mục Profile Card",
-    "close": "Đóng"
+    "close": "Đóng",
+    "retry": "Thử lại"
   },
   "safety": {
     "impersonationTitle": "Lưu ý tránh tài khoản giả mạo",
@@ -33,7 +34,9 @@
   },
   "states": {
     "notFoundTitle": "Không tìm thấy trang",
-    "notFoundDescription": "Profile Card hoặc trang bạn yêu cầu không tồn tại."
+    "notFoundDescription": "Profile Card hoặc trang bạn yêu cầu không tồn tại.",
+    "errorTitle": "Đã xảy ra sự cố",
+    "errorDescription": "Không thể tải trang lúc này. Vui lòng thử lại sau giây lát."
   },
   "footer": {
     "storefrontSummary": "Trang trưng bày Profile Card thiết kế thủ công bởi RyuuXdd, trao đổi và tặng In-Game Gift trực tiếp qua Discord.",
