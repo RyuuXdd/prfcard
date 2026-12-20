@@ -71,9 +71,13 @@ const sellerPrivacyHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  experimental: {
-    turbopackPluginRuntimeStrategy: "workerThreads",
-  },
+  ...(process.platform === "win32"
+    ? {
+        experimental: {
+          turbopackPluginRuntimeStrategy: "workerThreads" as const,
+        },
+      }
+    : {}),
   async headers() {
     return [
       {
