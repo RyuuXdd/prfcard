@@ -33,6 +33,7 @@ export default async function StorefrontHomePage({
     server?: string;
     stock?: string;
     sort?: string;
+    page?: string;
   }>;
 }) {
   const { locale } = await params;
@@ -59,6 +60,10 @@ export default async function StorefrontHomePage({
     typeof resolvedSearch.sort === "string"
       ? resolvedSearch.sort.trim().slice(0, 20)
       : "";
+  const rawPage =
+    typeof resolvedSearch.page === "string"
+      ? resolvedSearch.page.trim().slice(0, 10)
+      : "";
 
   const parsedQuery = catalogQuerySchema.safeParse({
     q: rawQ,
@@ -66,6 +71,7 @@ export default async function StorefrontHomePage({
     server: rawServer,
     stock: rawStock,
     sort: rawSort,
+    page: rawPage,
   });
   const invalidServerFilter =
     rawServer.length > 0 &&
@@ -79,20 +85,34 @@ export default async function StorefrontHomePage({
   const sort: CatalogSort = parsedQuery.success
     ? parsedQuery.data.sort
     : "newest";
+  const page = parsedQuery.success ? parsedQuery.data.page : 1;
 
   const catalog = createCatalogService();
-  const [cards, tags] = await Promise.all([
+  const [pageResult, tags] = await Promise.all([
     invalidServerFilter
-      ? Promise.resolve([])
-      : catalog.listPublicProfileCards({
+      ? Promise.resolve({
+          cards: [],
+          pagination: {
+            page: 1,
+            limit: 24,
+            total: 0,
+            totalPages: 1,
+            hasMore: false,
+          },
+        })
+      : catalog.listPublicProfileCardsPage({
           q,
           tagSlug,
           server: server || undefined,
           stock,
           sort,
+          page,
         }),
     catalog.listTags(),
   ]);
+
+  const cards = pageResult.cards;
+  const pagination = pageResult.pagination;
 
   const t = await getTranslations("home");
   const tSafety = await getTranslations("safety");
@@ -107,6 +127,7 @@ export default async function StorefrontHomePage({
         initialServer={server}
         initialStock={stock}
         initialSort={sort}
+        pagination={pagination}
       />
 
       <Card className="border-highlight/35">

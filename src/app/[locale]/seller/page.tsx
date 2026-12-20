@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { PageShell } from "@/components/layout/page-shell";
 import { SellerCatalogManager } from "@/components/seller-catalog-manager";
+import { SellerSecurityPanel } from "@/components/seller-security-panel";
 import { SellerSignOutButton } from "@/components/seller-signout-button";
 import {
   isSellerWorkspaceTab,
@@ -21,6 +22,7 @@ import { redirect } from "@/i18n/navigation";
 import { createCatalogService } from "@/modules/catalog/catalog.factory";
 import { createSellerAuthService } from "@/modules/identity/auth";
 import { createInventoryService } from "@/modules/inventory/inventory.factory";
+import { isSellerTwoFactorRequired } from "@/shared/env/env";
 
 export const dynamic = "force-dynamic";
 
@@ -47,21 +49,29 @@ export default async function SellerBackofficePage({
   setRequestLocale(locale);
 
   const requestHeaders = await headers();
-  const verified =
-    await createSellerAuthService().getAuthenticatedSeller(requestHeaders);
+  const verified = await createSellerAuthService().getAuthenticatedSeller(
+    requestHeaders,
+    { allowWithoutTwoFactor: true },
+  );
 
   if (!verified) {
     redirect({ href: "/seller/login", locale });
     return null;
   }
 
+  const twoFactorEnabled = Boolean(verified.seller.twoFactorEnabled);
+  const twoFactorRequired = isSellerTwoFactorRequired(process.env);
+  const twoFactorSetupRequired = twoFactorRequired && !twoFactorEnabled;
+
   const catalog = createCatalogService();
   const inventory = createInventoryService();
-  const [cards, tags, holderAccounts] = await Promise.all([
-    catalog.listSellerProfileCards({ includeArchived: true }),
-    catalog.listTags(),
-    inventory.listHolderAccounts({ includeArchived: false }),
-  ]);
+  const [cards, tags, holderAccounts] = twoFactorSetupRequired
+    ? [[], [], []]
+    : await Promise.all([
+        catalog.listSellerProfileCards({ includeArchived: true }),
+        catalog.listTags(),
+        inventory.listHolderAccounts({ includeArchived: false }),
+      ]);
 
   const t = await getTranslations("seller");
 
@@ -107,12 +117,20 @@ export default async function SellerBackofficePage({
         </CardContent>
       </Card>
 
-      <SellerCatalogManager
-        initialCards={cards}
-        initialTags={tags}
-        initialHolderAccounts={holderAccounts}
-        initialTab={initialTab}
+      <SellerSecurityPanel
+        twoFactorEnabled={twoFactorEnabled}
+        twoFactorSetupRequired={twoFactorSetupRequired}
+        twoFactorRequired={twoFactorRequired}
       />
+
+      {!twoFactorSetupRequired ? (
+        <SellerCatalogManager
+          initialCards={cards}
+          initialTags={tags}
+          initialHolderAccounts={holderAccounts}
+          initialTab={initialTab}
+        />
+      ) : null}
     </PageShell>
   );
 }

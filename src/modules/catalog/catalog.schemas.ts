@@ -146,6 +146,40 @@ export type CatalogStockFilter = (typeof CATALOG_STOCK_FILTERS)[number];
 
 export const catalogStockFilterSchema = z.enum(CATALOG_STOCK_FILTERS);
 
+export const DEFAULT_CATALOG_PAGE_SIZE = 24;
+export const MAX_CATALOG_PAGE_SIZE = 48;
+
+const positiveIntQuerySchema = (options: {
+  defaultValue: number;
+  max: number;
+  label: string;
+}) =>
+  z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((value) => {
+      if (value === undefined) {
+        return options.defaultValue;
+      }
+      if (typeof value === "number") {
+        return value;
+      }
+      const trimmed = value.trim();
+      if (trimmed.length === 0) {
+        return options.defaultValue;
+      }
+      if (!/^\d+$/.test(trimmed)) {
+        return Number.NaN;
+      }
+      return Number.parseInt(trimmed, 10);
+    })
+    .refine(
+      (n) => Number.isInteger(n) && n >= 1 && n <= options.max,
+      {
+        message: `${options.label} must be an integer between 1 and ${options.max}.`,
+      },
+    );
+
 export const catalogQuerySchema = z.object({
   q: z
     .string()
@@ -179,6 +213,16 @@ export const catalogQuerySchema = z.object({
     .transform((v) => (v && v.length > 0 ? v.toLowerCase() : undefined))
     .pipe(catalogSortSchema.optional())
     .transform((v): CatalogSort => v ?? "newest"),
+  page: positiveIntQuerySchema({
+    defaultValue: 1,
+    max: 1000,
+    label: "page",
+  }),
+  limit: positiveIntQuerySchema({
+    defaultValue: DEFAULT_CATALOG_PAGE_SIZE,
+    max: MAX_CATALOG_PAGE_SIZE,
+    label: "limit",
+  }),
 });
 
 export type CreateTagInput = z.input<typeof createTagSchema>;

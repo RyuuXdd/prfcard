@@ -10,16 +10,46 @@ export async function GET(
   try {
     await createSellerAuthService().requireSeller(request.headers);
     const { id } = await context.params;
-    const original =
-      await createCatalogService().getSellerCardOriginalImage(id);
-    if (!original) {
+    const format = new URL(request.url).searchParams.get("format");
+    const access =
+      await createCatalogService().getSellerCardOriginalImageAccess(id);
+    if (!access) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    return new NextResponse(new Uint8Array(original.body), {
+    if (format === "url") {
+      if (access.mode === "presigned") {
+        return NextResponse.json(
+          {
+            mode: "presigned",
+            url: access.url,
+            expiresAt: access.expiresAt.toISOString(),
+          },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
+      return NextResponse.json(
+        {
+          mode: "direct",
+          url: `/api/seller/cards/${id}/original-image`,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
+    if (access.mode === "presigned") {
+      return NextResponse.redirect(access.url, {
+        status: 302,
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    return new NextResponse(new Uint8Array(access.body), {
       status: 200,
       headers: {
-        "Content-Type": original.contentType,
+        "Content-Type": access.contentType,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

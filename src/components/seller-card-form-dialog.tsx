@@ -117,6 +117,9 @@ export function SellerCardFormDialog({
   const [originalImageUrl, setOriginalImageUrl] = React.useState<string | null>(
     null,
   );
+  const [resolvedCropUrl, setResolvedCropUrl] = React.useState<string | null>(
+    null,
+  );
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState<string | null>(
     null,
@@ -138,6 +141,7 @@ export function SellerCardFormDialog({
     setPendingNewTags([]);
     setOriginalImageFile(null);
     setOriginalImageUrl(null);
+    setResolvedCropUrl(null);
     setImageFile(null);
     setCropDialogOpen(false);
     if (fileInputRef.current) {
@@ -344,6 +348,117 @@ export function SellerCardFormDialog({
   const clampGifts = (val: number): number =>
     Math.max(0, Math.min(MAX_GIFTS_PER_CARD_INSTANCE, Math.trunc(val)));
 
+  React.useEffect(() => {
+    if (!cropDialogOpen || originalImageUrl || !card || mode === "create") {
+      setResolvedCropUrl(null);
+      return;
+    }
+    const baseUrl = card.originalImageUrl;
+    if (!baseUrl || baseUrl.startsWith("http")) {
+      setResolvedCropUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    const separator = baseUrl.includes("?") ? "&" : "?";
+    fetch(`${baseUrl}${separator}format=url`, {
+      method: "GET",
+      credentials: "include",
+    })
+      .then(async (res) => {
+        if (!res.ok || cancelled) {
+          return;
+        }
+        const payload = (await res.json()) as {
+          mode?: string;
+          url?: string;
+        };
+        if (
+          !cancelled &&
+          payload.mode === "presigned" &&
+          typeof payload.url === "string"
+        ) {
+          setResolvedCropUrl(payload.url);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cropDialogOpen, originalImageUrl, card, mode]);
+
+  const resolveUploadContentType = (
+    file: File,
+  ): "image/png" | "image/jpeg" | "image/webp" | null => {
+    const mime = file.type.trim().toLowerCase();
+    if (mime === "image/png") return "image/png";
+    if (mime === "image/jpeg" || mime === "image/jpg") return "image/jpeg";
+    if (mime === "image/webp") return "image/webp";
+
+    const lowerName = file.name.trim().toLowerCase();
+    if (lowerName.endsWith(".png")) return "image/png";
+    if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
+      return "image/jpeg";
+    }
+    if (lowerName.endsWith(".webp")) return "image/webp";
+    return null;
+  };
+
+  const uploadViaPresignOrDirect = async (
+    file: File,
+    purpose: "preview" | "original",
+  ): Promise<{ stagedKey: string } | { file: File }> => {
+    const contentType = resolveUploadContentType(file);
+
+    if (!contentType) {
+      return { file };
+    }
+
+    const presignRes = await fetch("/api/seller/uploads/presign", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        purpose,
+        contentType,
+        sizeBytes: file.size,
+      }),
+    });
+
+    if (!presignRes.ok) {
+      throw new Error(await readApiErrorMessage(presignRes, t("errors.saveCard")));
+    }
+
+    const presignPayload = (await presignRes.json()) as
+      | { mode: "direct" }
+      | {
+          mode: "presigned";
+          uploadUrl: string;
+          stagedKey: string;
+          headers?: Record<string, string>;
+        };
+
+    if (presignPayload.mode !== "presigned") {
+      return { file };
+    }
+
+    const uploadRes = await fetch(presignPayload.uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": contentType,
+        ...(presignPayload.headers ?? {}),
+      },
+      body: file,
+    });
+
+    if (!uploadRes.ok) {
+      throw new Error(t("errors.saveCard"));
+    }
+
+    return { stagedKey: presignPayload.stagedKey };
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
@@ -390,10 +505,26 @@ export function SellerCardFormDialog({
       }
       formData.set("allocations", JSON.stringify(payloadAllocations));
       if (imageFile) {
-        formData.set("image", imageFile);
+        const uploadedPreview = await uploadViaPresignOrDirect(
+          imageFile,
+          "preview",
+        );
+        if ("stagedKey" in uploadedPreview) {
+          formData.set("stagedPreviewKey", uploadedPreview.stagedKey);
+        } else {
+          formData.set("image", uploadedPreview.file);
+        }
       }
       if (originalImageFile) {
-        formData.set("originalImage", originalImageFile);
+        const uploadedOriginal = await uploadViaPresignOrDirect(
+          originalImageFile,
+          "original",
+        );
+        if ("stagedKey" in uploadedOriginal) {
+          formData.set("stagedOriginalKey", uploadedOriginal.stagedKey);
+        } else {
+          formData.set("originalImage", uploadedOriginal.file);
+        }
       }
 
       const isEdit = mode !== "create" && card !== null;
@@ -413,6 +544,12 @@ export function SellerCardFormDialog({
 
       await onSaved();
       onOpenChange(false);
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : t("errors.saveCard"),
+      );
     } finally {
       setSaving(false);
     }
@@ -433,6 +570,7 @@ export function SellerCardFormDialog({
 
   const cropSourceUrl =
     originalImageUrl ??
+    resolvedCropUrl ??
     (card && mode !== "create"
       ? (card.originalImageUrl ?? card.previewImageUrl)
       : imagePreviewUrl);

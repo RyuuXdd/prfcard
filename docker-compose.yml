@@ -4,16 +4,16 @@ services:
     container_name: prfcard-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_USER: prfcard
-      POSTGRES_PASSWORD: prfcard
-      POSTGRES_DB: prfcard
+      POSTGRES_USER: ${POSTGRES_USER:-prfcard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prfcard}
+      POSTGRES_DB: ${POSTGRES_DB:-prfcard}
     volumes:
       - prfcard_pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U prfcard -d prfcard"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER:-prfcard}\" -d \"$${POSTGRES_DB:-prfcard}\""]
       interval: 5s
       timeout: 5s
       retries: 10

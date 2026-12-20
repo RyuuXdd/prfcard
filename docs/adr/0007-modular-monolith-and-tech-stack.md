@@ -16,3 +16,4 @@ A Modular Monolith keeps deployment and development velocity high for a single-s
 - External I/O (Email, Discord Webhook, Image Storage) must sit behind port interfaces with in-memory fakes for tests; database tests must run against real PostgreSQL rather than mocks.
 - Public seller registration is disabled; the sole `Seller` account is provisioned via a secure bootstrap process.
 - Dependency manifests and lockfiles must pin mutually compatible versions of Next.js, Prisma ORM 7, and Better Auth + its Prisma adapter.
+- Production hosting, storage, and Private Backoffice security architecture are amended by [ADR-0011](0011-private-backoffice-security-and-deployment.md) (Netlify + Neon PostgreSQL + Cloudflare R2 + Cloudflare DNS/WAF/Access instead of Vercel Hobby).

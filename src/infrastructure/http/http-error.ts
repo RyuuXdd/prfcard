@@ -4,10 +4,21 @@ import { CatalogError } from "@/modules/catalog/catalog.service";
 import { WatermarkError } from "@/modules/catalog/watermark.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
+import { CsrfOriginError } from "./csrf";
 
 export function toHttpErrorResponse(error: unknown): NextResponse {
+  if (error instanceof CsrfOriginError) {
+    return NextResponse.json(
+      { code: error.code, error: error.message },
+      { status: 403 },
+    );
+  }
+
   if (error instanceof SellerAuthorizationError) {
-    const status = error.code === "FORBIDDEN" ? 403 : 401;
+    const status =
+      error.code === "FORBIDDEN" || error.code === "TWO_FACTOR_SETUP_REQUIRED"
+        ? 403
+        : 401;
     return NextResponse.json(
       { code: error.code, error: error.message },
       { status },

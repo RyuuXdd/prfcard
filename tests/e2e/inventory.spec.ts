@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { expect, test } from "@playwright/test";
+import { getE2ESellerCredentials } from "./helpers/e2e-auth";
 
 async function makePng(): Promise<Buffer> {
   return sharp({
@@ -18,8 +19,7 @@ test.describe("Holders Tab, Multi-Holder Card Allocations, Server+Stock Filters 
   test("blocks standalone holder creation, binds multiple holders on card create, inspects Holders detail dialog, filters public Server+Out-of-Stock, and cleans up holders on hard delete", async ({
     page,
   }) => {
-    const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
-    const password = process.env["SELLER_BOOTSTRAP_PASSWORD"];
+    const { email, password } = getE2ESellerCredentials();
     expect(email).toBeTruthy();
     expect(password).toBeTruthy();
 

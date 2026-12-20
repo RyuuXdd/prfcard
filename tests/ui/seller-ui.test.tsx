@@ -5,8 +5,10 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SellerCatalogManager } from "@/components/seller-catalog-manager";
 import { SellerLoginForm } from "@/components/seller-login-form";
+import { SellerSecurityPanel } from "@/components/seller-security-panel";
 import type { ProfileCardRecord } from "@/modules/catalog/catalog.service";
 import type { HolderAccountRecord } from "@/modules/inventory/inventory.service";
+import { authClient } from "@/modules/identity/auth-client";
 import enMessages from "../../messages/en.json";
 import { expectNoAxeViolations } from "./helpers/axe";
 
@@ -40,6 +42,14 @@ vi.mock("@/modules/identity/auth-client", () => ({
   authClient: {
     signIn: { email: vi.fn() },
     signOut: vi.fn(),
+    revokeSessions: vi.fn(),
+    twoFactor: {
+      enable: vi.fn(),
+      verifyTotp: vi.fn(),
+      verifyBackupCode: vi.fn(),
+      generateBackupCodes: vi.fn(),
+      disable: vi.fn(),
+    },
   },
 }));
 
@@ -127,10 +137,71 @@ describe("Seller Backoffice UI", () => {
     );
 
     expect(screen.getByLabelText(/Owner Email/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Owner Email/i)).not.toHaveAttribute(
+      "placeholder",
+      "seller@prfcard.local",
+    );
     expect(screen.getByLabelText(/Password/i)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Sign In/i }),
     ).toBeInTheDocument();
+
+    await expectNoAxeViolations(container);
+  });
+
+  it("transitions SellerLoginForm to inline TOTP/backup code verification on twoFactorRedirect", async () => {
+    const user = userEvent.setup();
+    vi.mocked(authClient.signIn.email).mockResolvedValueOnce({
+      data: { twoFactorRedirect: true },
+      error: null,
+    } as never);
+
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SellerLoginForm />
+      </NextIntlClientProvider>,
+    );
+
+    await user.type(screen.getByLabelText(/Owner Email/i), "owner@example.com");
+    await user.type(screen.getByLabelText(/Password/i), "StrongPassword123!");
+    await user.click(screen.getByRole("button", { name: /Sign In/i }));
+
+    expect(await screen.findByTestId("seller-2fa-form")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Authenticator Code/i),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Use a backup code instead/i }),
+    );
+    expect(
+      screen.getByLabelText(/Backup Recovery Code/i),
+    ).toBeInTheDocument();
+
+    await expectNoAxeViolations(container);
+  });
+
+  it("renders SellerSecurityPanel with 2FA setup prompt and Revoke All Sessions control without axe violations", async () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SellerSecurityPanel
+          twoFactorEnabled={false}
+          twoFactorSetupRequired={true}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.getByTestId("seller-2fa-required-banner"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("seller-2fa-status")).toHaveTextContent(
+      /Not Enabled/i,
+    );
+    expect(screen.getByTestId("enable-2fa-start-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("revoke-all-sessions-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("revoke-all-sessions-btn")).toHaveTextContent(
+      /Revoke All Sessions/i,
+    );
 
     await expectNoAxeViolations(container);
   });

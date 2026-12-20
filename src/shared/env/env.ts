@@ -18,22 +18,215 @@ function lockedOptionalUrlSchema(expectedUrl: string, envName: string) {
     });
 }
 
-const serverEnvSchema = z.object({
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-  TEST_DATABASE_URL: z.string().min(1).optional(),
-  BETTER_AUTH_SECRET: z
-    .string()
-    .min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
-  BETTER_AUTH_URL: z.url("BETTER_AUTH_URL must be a valid URL"),
-  NEXT_PUBLIC_DISCORD_CONTACT_URL: lockedOptionalUrlSchema(
-    OWNER_DISCORD_CONTACT_URL,
-    "NEXT_PUBLIC_DISCORD_CONTACT_URL",
-  ),
-  NEXT_PUBLIC_DISCORD_GALLERY_URL: lockedOptionalUrlSchema(
-    OWNER_DISCORD_GALLERY_URL,
-    "NEXT_PUBLIC_DISCORD_GALLERY_URL",
-  ),
-});
+function emptyToUndefined(value: string | undefined): string | undefined {
+  return value && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+export function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "[::1]"
+  );
+}
+
+function hasDatabaseTls(connectionString: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(connectionString);
+  } catch {
+    return false;
+  }
+
+  if (isLoopbackHostname(parsed.hostname)) {
+    return true;
+  }
+
+  const sslMode = parsed.searchParams.get("sslmode")?.trim().toLowerCase();
+  const ssl = parsed.searchParams.get("ssl")?.trim().toLowerCase();
+  return (
+    sslMode === "require" ||
+    sslMode === "verify-ca" ||
+    sslMode === "verify-full" ||
+    ssl === "true"
+  );
+}
+
+const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+export type StorageProvider = "local" | "s3";
+
+export interface S3StorageConfig {
+  endpoint: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  publicBucket: string;
+  privateBucket: string;
+  publicBaseUrl?: string;
+}
+
+export type StorageEnv =
+  | { provider: "local" }
+  | { provider: "s3"; s3: S3StorageConfig };
+
+const httpsUrlSchema = (label: string) =>
+  z
+    .url(`${label} must be a valid URL`)
+    .refine(
+      (raw) => {
+        try {
+          return new URL(raw).protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      { message: `${label} must use https://` },
+    );
+
+const s3StorageConfigSchema = z
+  .object({
+    AWS_ENDPOINT_URL_S3: httpsUrlSchema("AWS_ENDPOINT_URL_S3"),
+    AWS_REGION: z.string().trim().min(1, "AWS_REGION is required"),
+    AWS_ACCESS_KEY_ID: z.string().trim().min(1, "AWS_ACCESS_KEY_ID is required"),
+    AWS_SECRET_ACCESS_KEY: z
+      .string()
+      .trim()
+      .min(1, "AWS_SECRET_ACCESS_KEY is required"),
+    STORAGE_PUBLIC_BUCKET: z
+      .string()
+      .trim()
+      .regex(
+        BUCKET_NAME_PATTERN,
+        "STORAGE_PUBLIC_BUCKET must be a valid S3 bucket name",
+      ),
+    STORAGE_PRIVATE_BUCKET: z
+      .string()
+      .trim()
+      .regex(
+        BUCKET_NAME_PATTERN,
+        "STORAGE_PRIVATE_BUCKET must be a valid S3 bucket name",
+      ),
+    STORAGE_PUBLIC_BASE_URL: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined)
+      .pipe(httpsUrlSchema("STORAGE_PUBLIC_BASE_URL").optional()),
+  })
+  .refine(
+    (data) => data.STORAGE_PUBLIC_BUCKET !== data.STORAGE_PRIVATE_BUCKET,
+    {
+      path: ["STORAGE_PRIVATE_BUCKET"],
+      message:
+        "STORAGE_PRIVATE_BUCKET must be different from STORAGE_PUBLIC_BUCKET to preserve public/private isolation.",
+    },
+  );
+
+const serverEnvSchema = z
+  .object({
+    NODE_ENV: z.string().optional(),
+    DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+    DIRECT_DATABASE_URL: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    TEST_DATABASE_URL: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    BETTER_AUTH_SECRET: z
+      .string()
+      .min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+    BETTER_AUTH_URL: z.url("BETTER_AUTH_URL must be a valid URL"),
+    TRUSTED_IP_HEADER: z
+      .string()
+      .optional()
+      .transform((value) => emptyToUndefined(value)?.toLowerCase())
+      .refine((value) => value === undefined || /^[a-z0-9-]+$/.test(value), {
+        message: "TRUSTED_IP_HEADER must be a valid HTTP header name",
+      }),
+    REQUIRE_SELLER_2FA: z
+      .string()
+      .optional()
+      .transform((value) => emptyToUndefined(value)?.toLowerCase())
+      .pipe(z.enum(["true", "false"]).optional()),
+    STORAGE_PROVIDER: z
+      .string()
+      .optional()
+      .transform((value) => emptyToUndefined(value)?.toLowerCase())
+      .pipe(z.enum(["local", "s3"]).optional()),
+    AWS_ENDPOINT_URL_S3: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    AWS_REGION: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    AWS_ACCESS_KEY_ID: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    AWS_SECRET_ACCESS_KEY: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    STORAGE_PUBLIC_BUCKET: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    STORAGE_PRIVATE_BUCKET: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    STORAGE_PUBLIC_BASE_URL: z
+      .string()
+      .optional()
+      .transform(emptyToUndefined),
+    NEXT_PUBLIC_DISCORD_CONTACT_URL: lockedOptionalUrlSchema(
+      OWNER_DISCORD_CONTACT_URL,
+      "NEXT_PUBLIC_DISCORD_CONTACT_URL",
+    ),
+    NEXT_PUBLIC_DISCORD_GALLERY_URL: lockedOptionalUrlSchema(
+      OWNER_DISCORD_GALLERY_URL,
+      "NEXT_PUBLIC_DISCORD_GALLERY_URL",
+    ),
+  })
+  .superRefine((data, ctx) => {
+    const isProd = (data.NODE_ENV ?? process.env["NODE_ENV"]) === "production";
+    if (!isProd) {
+      return;
+    }
+
+    try {
+      const authUrl = new URL(data.BETTER_AUTH_URL);
+      if (!isLoopbackHostname(authUrl.hostname) && authUrl.protocol !== "https:") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["BETTER_AUTH_URL"],
+          message: "BETTER_AUTH_URL must use https:// in production.",
+        });
+      }
+    } catch {
+      // Already handled by z.url()
+    }
+
+    try {
+      const dbUrl = new URL(data.DATABASE_URL);
+      if (!isLoopbackHostname(dbUrl.hostname) && !hasDatabaseTls(data.DATABASE_URL)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["DATABASE_URL"],
+          message:
+            "DATABASE_URL must enforce TLS (sslmode=require, verify-ca, or verify-full) in production.",
+        });
+      }
+    } catch {
+      // Non-URL connection strings are ignored here.
+    }
+  });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
@@ -41,6 +234,87 @@ export function parseServerEnv(
   source: Record<string, string | undefined> = process.env,
 ): ServerEnv {
   return serverEnvSchema.parse(source);
+}
+
+function toS3StorageConfig(
+  source: Record<string, string | undefined>,
+): S3StorageConfig {
+  const parsed = s3StorageConfigSchema.parse(source);
+  return {
+    endpoint: parsed.AWS_ENDPOINT_URL_S3.replace(/\/+$/, ""),
+    region: parsed.AWS_REGION,
+    accessKeyId: parsed.AWS_ACCESS_KEY_ID,
+    secretAccessKey: parsed.AWS_SECRET_ACCESS_KEY,
+    publicBucket: parsed.STORAGE_PUBLIC_BUCKET,
+    privateBucket: parsed.STORAGE_PRIVATE_BUCKET,
+    ...(parsed.STORAGE_PUBLIC_BASE_URL
+      ? { publicBaseUrl: parsed.STORAGE_PUBLIC_BASE_URL.replace(/\/+$/, "") }
+      : {}),
+  };
+}
+
+export function parseStorageEnv(
+  source: Record<string, string | undefined> = process.env,
+): StorageEnv {
+  const explicitProvider = emptyToUndefined(
+    source["STORAGE_PROVIDER"],
+  )?.toLowerCase();
+
+  if (explicitProvider === "local") {
+    return { provider: "local" };
+  }
+
+  if (explicitProvider !== undefined && explicitProvider !== "s3") {
+    throw new Error(
+      `Invalid STORAGE_PROVIDER "${explicitProvider}". Expected "local" or "s3".`,
+    );
+  }
+
+  const hasEndpoint = Boolean(emptyToUndefined(source["AWS_ENDPOINT_URL_S3"]));
+  if (explicitProvider === "s3" || hasEndpoint) {
+    return {
+      provider: "s3",
+      s3: toS3StorageConfig(source),
+    };
+  }
+
+  return { provider: "local" };
+}
+
+export function parseExplicitS3StorageEnv(
+  source: Record<string, string | undefined> = process.env,
+): S3StorageConfig | null {
+  if (!emptyToUndefined(source["AWS_ENDPOINT_URL_S3"])) {
+    return null;
+  }
+  return toS3StorageConfig(source);
+}
+
+export function isSellerTwoFactorRequired(
+  source: Record<string, string | undefined> = process.env,
+): boolean {
+  const override = emptyToUndefined(source["REQUIRE_SELLER_2FA"])?.toLowerCase();
+  if (override === "true") {
+    return true;
+  }
+  if (override === "false") {
+    return false;
+  }
+
+  if (source["NODE_ENV"] !== "production") {
+    return false;
+  }
+
+  const rawAuthUrl = emptyToUndefined(source["BETTER_AUTH_URL"]);
+  if (!rawAuthUrl) {
+    return false;
+  }
+
+  try {
+    return !isLoopbackHostname(new URL(rawAuthUrl).hostname);
+  } catch {
+    return false;
+  }
 }
 
 const sellerBootstrapEnvSchema = z.object({

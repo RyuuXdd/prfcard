@@ -513,4 +513,93 @@ describe("Catalog, Sequential Codes, Holder Capacity & Hard Delete (real Postgre
     expect(await storage.get(dbRowAfterReplace.previewImageKey)).toBeNull();
     expect(await storage.get(dbRowAfterReplace.originalImageKey!)).toBeNull();
   });
+
+  it("paginates public catalog cards in PostgreSQL and enforces max limit bounds", async () => {
+    const img = await makePng(40, 80, 120);
+    await service.createProfileCard(
+      {
+        description: "Card One",
+        priceUsdCents: 1000,
+        priceVnd: 200000,
+        tagIds: [],
+        newTagNames: [],
+        allocations: [
+          { gameServer: "Asia", holderInGameName: "PageAsia1", remainingGifts: 2 },
+        ],
+      },
+      img,
+    );
+    clock.advanceByMs(1000);
+    await service.createProfileCard(
+      {
+        description: "Card Two",
+        priceUsdCents: 1500,
+        priceVnd: 300000,
+        tagIds: [],
+        newTagNames: [],
+        allocations: [
+          { gameServer: "Asia", holderInGameName: "PageAsia2", remainingGifts: 0 },
+        ],
+      },
+      img,
+    );
+    clock.advanceByMs(1000);
+    await service.createProfileCard(
+      {
+        description: "Card Three",
+        priceUsdCents: 2000,
+        priceVnd: 400000,
+        tagIds: [],
+        newTagNames: [],
+      },
+      img,
+    );
+
+    const page1 = await service.listPublicProfileCardsPage({
+      page: 1,
+      limit: 2,
+      sort: "oldest",
+    });
+    expect(page1.cards).toHaveLength(2);
+    expect(page1.pagination).toEqual({
+      page: 1,
+      limit: 2,
+      total: 3,
+      totalPages: 2,
+      hasMore: true,
+    });
+
+    const page2 = await service.listPublicProfileCardsPage({
+      page: 2,
+      limit: 2,
+      sort: "oldest",
+    });
+    expect(page2.cards).toHaveLength(1);
+    expect(page2.pagination).toEqual({
+      page: 2,
+      limit: 2,
+      total: 3,
+      totalPages: 2,
+      hasMore: false,
+    });
+
+    // SQL-level stock filtering parity
+    const inStock = await service.listPublicProfileCardsPage({
+      server: "Asia",
+      stock: "in_stock",
+    });
+    expect(inStock.cards).toHaveLength(1);
+    expect(inStock.cards[0]!.description).toBe("Card One");
+
+    const outOfStock = await service.listPublicProfileCardsPage({
+      server: "Asia",
+      stock: "out_of_stock",
+    });
+    expect(outOfStock.cards).toHaveLength(2);
+
+    // Reject oversized page limit (> 48)
+    await expect(
+      service.listPublicProfileCardsPage({ limit: 100 }),
+    ).rejects.toThrow();
+  });
 });

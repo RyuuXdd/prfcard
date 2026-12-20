@@ -4,6 +4,7 @@ import {
   WatermarkError,
   WatermarkService,
 } from "@/modules/catalog/watermark.service";
+import { assertRequestBodySize } from "@/infrastructure/http/catalog-http";
 
 async function createSolidTestImage(width: number, height: number): Promise<Buffer> {
   return sharp({
@@ -95,5 +96,30 @@ describe("WatermarkService", () => {
       ...stats.channels.slice(0, 3).map((ch) => ch.max - ch.min),
     );
     expect(maxSpread).toBeLessThanOrEqual(2);
+  });
+
+  it("rejects images exceeding maxInputPixels before full decoding", async () => {
+    const pixelStrictService = new WatermarkService({ maxInputPixels: 100 });
+    const image = await createSolidTestImage(20, 20); // 400 pixels > 100
+
+    await expect(
+      pixelStrictService.applyDiagonalWatermark(image),
+    ).rejects.toMatchObject({
+      name: "WatermarkError",
+      code: "INVALID_IMAGE",
+    });
+  });
+
+  it("rejects oversized Content-Length before buffering multipart form data", () => {
+    const req = new Request("http://localhost:3000/api/seller/cards", {
+      method: "POST",
+      headers: {
+        "content-length": String(50 * 1024 * 1024),
+      },
+    });
+
+    expect(() => assertRequestBodySize(req, 30 * 1024 * 1024)).toThrow(
+      WatermarkError,
+    );
   });
 });

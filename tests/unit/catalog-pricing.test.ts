@@ -49,6 +49,8 @@ describe("Catalog pricing, sequential codes, filters, and Zod validation", () =>
       server: undefined,
       stock: "all",
       sort: "newest",
+      page: 1,
+      limit: 24,
     });
 
     expect(
@@ -65,6 +67,8 @@ describe("Catalog pricing, sequential codes, filters, and Zod validation", () =>
       server: "Asia",
       stock: "out_of_stock",
       sort: "price_asc",
+      page: 1,
+      limit: 24,
     });
 
     expect(catalogQuerySchema.parse({ stock: "in_stock" }).stock).toBe(
@@ -76,6 +80,8 @@ describe("Catalog pricing, sequential codes, filters, and Zod validation", () =>
     );
     expect(() => catalogQuerySchema.parse({ sort: "random" })).toThrow();
     expect(() => catalogQuerySchema.parse({ stock: "unknown" })).toThrow();
+    expect(() => catalogQuerySchema.parse({ limit: "49" })).toThrow();
+    expect(() => catalogQuerySchema.parse({ page: "0" })).toThrow();
   });
 
   it("validates Tag and Profile Card creation payloads with optional server/holder allocations", () => {

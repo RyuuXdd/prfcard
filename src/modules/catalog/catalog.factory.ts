@@ -1,5 +1,5 @@
 import { getPrismaClient } from "@/infrastructure/db/prisma";
-import { getObjectStorage } from "@/infrastructure/storage/local-storage";
+import { getObjectStorage } from "@/infrastructure/storage/storage.factory";
 import { systemClock } from "@/shared/clock/clock";
 import { CatalogService } from "./catalog.service";
 import { WatermarkService } from "./watermark.service";

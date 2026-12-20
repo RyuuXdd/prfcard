@@ -20,9 +20,13 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "seller:bootstrap": "tsx src/modules/identity/bootstrap-seller.ts"
+    "seller:bootstrap": "tsx src/modules/identity/bootstrap-seller.ts",
+    "storage:cleanup-staging": "tsx src/infrastructure/storage/cleanup-staging.ts",
+    "storage:configure-cors": "tsx src/infrastructure/storage/configure-cors.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@fontsource/be-vietnam-pro": "^5.3.0",
     "@fontsource/chakra-petch": "^5.3.0",
     "@prisma/adapter-pg": "7.10.1",
@@ -69,6 +73,9 @@
       "prisma",
       "@swc/core",
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "effect": "^3.22.1"
+    }
   }
 }

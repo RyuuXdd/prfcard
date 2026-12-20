@@ -4,8 +4,11 @@ import {
   DEFAULT_DISCORD_GALLERY_URL,
   getPublicDiscordContactUrl,
   getPublicDiscordGalleryUrl,
+  isSellerTwoFactorRequired,
+  parseExplicitS3StorageEnv,
   parseSellerBootstrapEnv,
   parseServerEnv,
+  parseStorageEnv,
 } from "@/shared/env/env";
 
 describe("Environment validation", () => {
@@ -52,6 +55,89 @@ describe("Environment validation", () => {
     ).toThrow(/BETTER_AUTH_SECRET/);
   });
 
+  it("enforces HTTPS BETTER_AUTH_URL and TLS DATABASE_URL for non-loopback production", () => {
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "production",
+        DATABASE_URL:
+          "postgresql://user:pass@ep-example.neon.tech/prfcard?sslmode=require",
+        BETTER_AUTH_SECRET: "a-very-secure-secret-at-least-32-chars",
+        BETTER_AUTH_URL: "http://prfcard.example.com",
+      }),
+    ).toThrow(/https:\/\//i);
+
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://user:pass@ep-example.neon.tech/prfcard",
+        BETTER_AUTH_SECRET: "a-very-secure-secret-at-least-32-chars",
+        BETTER_AUTH_URL: "https://prfcard.example.com",
+      }),
+    ).toThrow(/TLS|sslmode/i);
+
+    const validProd = parseServerEnv({
+      NODE_ENV: "production",
+      DATABASE_URL:
+        "postgresql://user:pass@ep-example.neon.tech/prfcard?sslmode=require",
+      BETTER_AUTH_SECRET: "a-very-secure-secret-at-least-32-chars",
+      BETTER_AUTH_URL: "https://prfcard.example.com",
+      TRUSTED_IP_HEADER: "CF-Connecting-IP",
+      REQUIRE_SELLER_2FA: "true",
+    });
+    expect(validProd.TRUSTED_IP_HEADER).toBe("cf-connecting-ip");
+    expect(validProd.REQUIRE_SELLER_2FA).toBe("true");
+
+    // Loopback remains allowed in production mode (e.g. CI build/E2E)
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://prfcard:prfcard@localhost:5432/prfcard",
+        BETTER_AUTH_SECRET: "a-very-secure-secret-at-least-32-chars",
+        BETTER_AUTH_URL: "http://localhost:3000",
+      }),
+    ).not.toThrow();
+  });
+
+  it("validates TRUSTED_IP_HEADER format", () => {
+    expect(() =>
+      parseServerEnv({
+        DATABASE_URL: "postgresql://prfcard:prfcard@localhost:5432/prfcard",
+        BETTER_AUTH_SECRET: "a-very-secure-secret-at-least-32-chars",
+        BETTER_AUTH_URL: "http://localhost:3000",
+        TRUSTED_IP_HEADER: "bad header: value",
+      }),
+    ).toThrow(/TRUSTED_IP_HEADER/);
+  });
+
+  it("computes mandatory Seller 2FA policy accurately", () => {
+    expect(
+      isSellerTwoFactorRequired({
+        NODE_ENV: "production",
+        BETTER_AUTH_URL: "https://prfcard.example.com",
+      }),
+    ).toBe(true);
+    expect(
+      isSellerTwoFactorRequired({
+        NODE_ENV: "production",
+        BETTER_AUTH_URL: "http://localhost:3000",
+      }),
+    ).toBe(false);
+    expect(
+      isSellerTwoFactorRequired({
+        NODE_ENV: "development",
+        BETTER_AUTH_URL: "http://localhost:3000",
+        REQUIRE_SELLER_2FA: "true",
+      }),
+    ).toBe(true);
+    expect(
+      isSellerTwoFactorRequired({
+        NODE_ENV: "production",
+        BETTER_AUTH_URL: "https://prfcard.example.com",
+        REQUIRE_SELLER_2FA: "false",
+      }),
+    ).toBe(false);
+  });
+
   it("validates Seller bootstrap credentials strictly", () => {
     const bootstrap = parseSellerBootstrapEnv({
       SELLER_BOOTSTRAP_EMAIL: "seller@prfcard.local",
@@ -68,5 +154,75 @@ describe("Environment validation", () => {
         SELLER_BOOTSTRAP_PASSWORD: "short",
       }),
     ).toThrow();
+  });
+
+  it("validates Neon Object Storage env strictly and isolates local dev override", () => {
+    expect(parseStorageEnv({})).toEqual({ provider: "local" });
+
+    // Explicit local overrides even if S3 endpoint is present (keeps dev/E2E on disk)
+    expect(
+      parseStorageEnv({
+        STORAGE_PROVIDER: "local",
+        AWS_ENDPOINT_URL_S3: "https://example.storage.aws.neon.tech",
+      }),
+    ).toEqual({ provider: "local" });
+
+    const validS3Env = {
+      STORAGE_PROVIDER: "s3",
+      AWS_ENDPOINT_URL_S3: "https://example.storage.aws.neon.tech/",
+      AWS_REGION: "ap-southeast-1",
+      AWS_ACCESS_KEY_ID: "test-access-key",
+      AWS_SECRET_ACCESS_KEY: "test-secret-key",
+      STORAGE_PUBLIC_BUCKET: "prfcard-public-staging",
+      STORAGE_PRIVATE_BUCKET: "prfcard-private-staging",
+    };
+
+    const parsed = parseStorageEnv(validS3Env);
+    expect(parsed).toEqual({
+      provider: "s3",
+      s3: {
+        endpoint: "https://example.storage.aws.neon.tech",
+        region: "ap-southeast-1",
+        accessKeyId: "test-access-key",
+        secretAccessKey: "test-secret-key",
+        publicBucket: "prfcard-public-staging",
+        privateBucket: "prfcard-private-staging",
+      },
+    });
+
+    expect(parseExplicitS3StorageEnv({})).toBeNull();
+    expect(
+      parseExplicitS3StorageEnv({
+        ...validS3Env,
+        STORAGE_PROVIDER: "local",
+      }),
+    ).toMatchObject({
+      publicBucket: "prfcard-public-staging",
+      privateBucket: "prfcard-private-staging",
+    });
+
+    // Reject HTTP endpoint
+    expect(() =>
+      parseStorageEnv({
+        ...validS3Env,
+        AWS_ENDPOINT_URL_S3: "http://example.storage.aws.neon.tech",
+      }),
+    ).toThrow(/https:\/\//i);
+
+    // Reject missing credentials
+    expect(() =>
+      parseStorageEnv({
+        ...validS3Env,
+        AWS_SECRET_ACCESS_KEY: "",
+      }),
+    ).toThrow();
+
+    // Reject identical public and private buckets
+    expect(() =>
+      parseStorageEnv({
+        ...validS3Env,
+        STORAGE_PRIVATE_BUCKET: "prfcard-public-staging",
+      }),
+    ).toThrow(/different from STORAGE_PUBLIC_BUCKET/i);
   });
 });

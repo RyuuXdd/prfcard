@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  SELLER_SESSION_ABSOLUTE_LIFETIME_MS,
   SellerAuthService,
   SellerAuthorizationError,
   type SellerSessionGateway,
@@ -30,10 +31,10 @@ describe("SellerAuthService authorization boundary", () => {
           sessionId: "sess-1",
           expiresAt: new Date("2026-12-07T12:00:00.000Z"),
           user: {
-            id: "buyer-1",
-            email: "buyer@example.com",
-            name: "Buyer",
-            role: "BUYER",
+            id: "user-1",
+            email: "user@example.com",
+            name: "Standard User",
+            role: "NONE",
           },
         };
       },
@@ -70,12 +71,16 @@ describe("SellerAuthService authorization boundary", () => {
     });
   });
 
-  it("returns Seller session when user holds SELLER role and session is active", async () => {
+  it("returns UNAUTHENTICATED when session exceeds 24h absolute lifetime even if sliding expiresAt is in the future", async () => {
+    const createdAt = new Date(
+      clock.now().getTime() - SELLER_SESSION_ABSOLUTE_LIFETIME_MS,
+    );
     const gateway: SellerSessionGateway = {
       async getSession() {
         return {
-          sessionId: "sess-active",
-          expiresAt: new Date("2026-12-06T13:00:00.000Z"),
+          sessionId: "sess-old",
+          createdAt,
+          expiresAt: new Date("2026-12-06T15:00:00.000Z"),
           user: {
             id: "seller-1",
             email: "seller@prfcard.local",
@@ -87,6 +92,63 @@ describe("SellerAuthService authorization boundary", () => {
     };
     const service = new SellerAuthService(gateway, clock);
 
+    await expect(service.requireSeller(new Headers())).rejects.toMatchObject({
+      code: "UNAUTHENTICATED",
+    });
+  });
+
+  it("enforces TWO_FACTOR_SETUP_REQUIRED when requireTwoFactor is true unless explicitly bypassed for setup", async () => {
+    const gateway: SellerSessionGateway = {
+      async getSession() {
+        return {
+          sessionId: "sess-no-2fa",
+          createdAt: new Date("2026-12-06T11:30:00.000Z"),
+          expiresAt: new Date("2026-12-06T15:00:00.000Z"),
+          user: {
+            id: "seller-1",
+            email: "seller@prfcard.local",
+            name: "prfcard Seller",
+            role: "SELLER",
+            twoFactorEnabled: false,
+          },
+        };
+      },
+    };
+    const service = new SellerAuthService(gateway, clock, {
+      requireTwoFactor: true,
+    });
+
+    await expect(service.requireSeller(new Headers())).rejects.toMatchObject({
+      code: "TWO_FACTOR_SETUP_REQUIRED",
+    });
+
+    const allowedForSetup = await service.requireSeller(new Headers(), {
+      allowWithoutTwoFactor: true,
+    });
+    expect(allowedForSetup.seller.role).toBe("SELLER");
+  });
+
+  it("returns Seller session when user holds SELLER role and session is active", async () => {
+    const gateway: SellerSessionGateway = {
+      async getSession() {
+        return {
+          sessionId: "sess-active",
+          createdAt: new Date("2026-12-06T11:00:00.000Z"),
+          expiresAt: new Date("2026-12-06T13:00:00.000Z"),
+          user: {
+            id: "seller-1",
+            email: "seller@prfcard.local",
+            name: "prfcard Seller",
+            role: "SELLER",
+            twoFactorEnabled: true,
+          },
+        };
+      },
+    };
+    const service = new SellerAuthService(gateway, clock, {
+      requireTwoFactor: true,
+    });
+
     const seller = await service.requireSeller(new Headers());
     expect(seller).toEqual({
       sessionId: "sess-active",
@@ -96,6 +158,7 @@ describe("SellerAuthService authorization boundary", () => {
         email: "seller@prfcard.local",
         name: "prfcard Seller",
         role: "SELLER",
+        twoFactorEnabled: true,
       },
     });
   });

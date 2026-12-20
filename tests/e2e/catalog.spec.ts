@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { expect, test } from "@playwright/test";
+import { getE2ESellerCredentials } from "./helpers/e2e-auth";
 
 async function makeOversizedLandscapePngBuffer(): Promise<Buffer> {
   return sharp({
@@ -19,8 +20,7 @@ test.describe("Showcase v2 Catalog, Sequential Codes, Modal Editing, Refill & Re
     page,
     browser,
   }) => {
-    const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
-    const password = process.env["SELLER_BOOTSTRAP_PASSWORD"];
+    const { email, password } = getE2ESellerCredentials();
     expect(email).toBeTruthy();
     expect(password).toBeTruthy();
 

@@ -29,6 +29,14 @@ import {
   type GameServer,
 } from "@/shared/domain/game-server";
 
+export interface CatalogBrowserPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
 export interface CatalogBrowserProps {
   cards: ProfileCardRecord[];
   tags: TagRecord[];
@@ -37,6 +45,7 @@ export interface CatalogBrowserProps {
   initialServer: GameServer | "";
   initialStock?: CatalogStockFilter;
   initialSort?: CatalogSort;
+  pagination?: CatalogBrowserPagination;
 }
 
 export function CatalogBrowser({
@@ -47,6 +56,7 @@ export function CatalogBrowser({
   initialServer,
   initialStock = "all",
   initialSort = "newest",
+  pagination,
 }: CatalogBrowserProps) {
   const t = useTranslations("catalog");
   const router = useRouter();
@@ -62,6 +72,7 @@ export function CatalogBrowser({
     nextServer: GameServer | "",
     nextStock: CatalogStockFilter,
     nextSort: CatalogSort,
+    nextPage = 1,
   ) => {
     const params = new URLSearchParams();
     if (nextQuery.trim().length > 0) {
@@ -78,6 +89,9 @@ export function CatalogBrowser({
     }
     if (nextSort !== "newest") {
       params.set("sort", nextSort);
+    }
+    if (nextPage > 1) {
+      params.set("page", String(nextPage));
     }
     const qs = params.toString();
     router.push(qs ? `/?${qs}` : "/", { scroll: false });
@@ -450,6 +464,55 @@ export function CatalogBrowser({
                 {outOfStockCards.map((card) => renderCardTile(card, true))}
               </div>
             </div>
+          ) : null}
+
+          {pagination && pagination.totalPages > 1 ? (
+            <nav
+              aria-label={t("pagination.label")}
+              className="flex items-center justify-center gap-4 pt-2"
+              data-testid="catalog-pagination"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pagination.page <= 1}
+                onClick={() =>
+                  navigateWithFilters(
+                    initialQuery,
+                    initialTagSlug,
+                    initialServer,
+                    initialStock,
+                    initialSort,
+                    pagination.page - 1,
+                  )
+                }
+              >
+                {t("pagination.previous")}
+              </Button>
+              <span className="text-sm tabular-nums text-muted-foreground">
+                {t("pagination.pageOf", {
+                  page: pagination.page,
+                  totalPages: pagination.totalPages,
+                })}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!pagination.hasMore}
+                onClick={() =>
+                  navigateWithFilters(
+                    initialQuery,
+                    initialTagSlug,
+                    initialServer,
+                    initialStock,
+                    initialSort,
+                    pagination.page + 1,
+                  )
+                }
+              >
+                {t("pagination.next")}
+              </Button>
+            </nav>
           ) : null}
         </div>
       )}

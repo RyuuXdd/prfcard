@@ -35,10 +35,12 @@ export interface WatermarkServiceOptions {
   watermarkText?: string;
   maxBytes?: number;
   maxOriginalBytes?: number;
+  maxInputPixels?: number;
 }
 
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
+const DEFAULT_MAX_INPUT_PIXELS = 40_000_000;
 const ALLOWED_FORMATS = new Set(["png", "jpeg", "webp"]);
 
 function buildTiledWatermarkOverlaySvg(
@@ -86,12 +88,14 @@ export class WatermarkService {
   private readonly watermarkText: string;
   private readonly maxBytes: number;
   private readonly maxOriginalBytes: number;
+  private readonly maxInputPixels: number;
 
   constructor(options: WatermarkServiceOptions = {}) {
     this.watermarkText = options.watermarkText ?? "prfcard";
     this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
     this.maxOriginalBytes =
       options.maxOriginalBytes ?? DEFAULT_MAX_ORIGINAL_BYTES;
+    this.maxInputPixels = options.maxInputPixels ?? DEFAULT_MAX_INPUT_PIXELS;
   }
 
   private async validateAndOrient(
@@ -109,9 +113,11 @@ export class WatermarkService {
       );
     }
 
+    const sharpOpts = { limitInputPixels: this.maxInputPixels };
+
     let metadata: Metadata;
     try {
-      metadata = await sharp(input).metadata();
+      metadata = await sharp(input, sharpOpts).metadata();
     } catch {
       throw new WatermarkError(
         "INVALID_IMAGE",
@@ -131,13 +137,27 @@ export class WatermarkService {
       );
     }
 
-    const rotatedBuffer = await sharp(input).rotate().toBuffer();
-    const rotatedMeta = await sharp(rotatedBuffer).metadata();
-    return {
-      buffer: rotatedBuffer,
-      width: rotatedMeta.width ?? metadata.width,
-      height: rotatedMeta.height ?? metadata.height,
-    };
+    if (metadata.width * metadata.height > this.maxInputPixels) {
+      throw new WatermarkError(
+        "INVALID_IMAGE",
+        "Uploaded image dimensions exceed the maximum allowed pixel limit.",
+      );
+    }
+
+    try {
+      const rotatedBuffer = await sharp(input, sharpOpts).rotate().toBuffer();
+      const rotatedMeta = await sharp(rotatedBuffer, sharpOpts).metadata();
+      return {
+        buffer: rotatedBuffer,
+        width: rotatedMeta.width ?? metadata.width,
+        height: rotatedMeta.height ?? metadata.height,
+      };
+    } catch {
+      throw new WatermarkError(
+        "INVALID_IMAGE",
+        "Uploaded image dimensions exceed the maximum allowed pixel limit.",
+      );
+    }
   }
 
   async preparePrivateOriginal(input: Buffer): Promise<PreparedOriginalImage> {

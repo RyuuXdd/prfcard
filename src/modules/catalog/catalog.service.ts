@@ -319,6 +319,7 @@ export class CatalogService {
       key,
       body: watermarked.buffer,
       contentType: watermarked.contentType,
+      visibility: "public",
     });
   }
 
@@ -331,6 +332,7 @@ export class CatalogService {
       key,
       body: prepared.buffer,
       contentType: prepared.contentType,
+      visibility: "private",
     });
   }
 
@@ -572,7 +574,9 @@ export class CatalogService {
     try {
       storedOriginal = await this.storePrivateOriginal(rawOriginal);
     } catch (error) {
-      await this.storage.delete(storedPreview.key).catch(() => undefined);
+      await this.storage
+        .delete(storedPreview.key, { visibility: "public" })
+        .catch(() => undefined);
       throw error;
     }
 
@@ -621,8 +625,12 @@ export class CatalogService {
 
       return mapCard(created, { includeSellerInstances: true });
     } catch (error) {
-      await this.storage.delete(storedPreview.key).catch(() => undefined);
-      await this.storage.delete(storedOriginal.key).catch(() => undefined);
+      await this.storage
+        .delete(storedPreview.key, { visibility: "public" })
+        .catch(() => undefined);
+      await this.storage
+        .delete(storedOriginal.key, { visibility: "private" })
+        .catch(() => undefined);
       throw error;
     }
   }
@@ -671,7 +679,7 @@ export class CatalogService {
       } catch (error) {
         if (newlyStoredPreviewKey) {
           await this.storage
-            .delete(newlyStoredPreviewKey)
+            .delete(newlyStoredPreviewKey, { visibility: "public" })
             .catch(() => undefined);
         }
         throw error;
@@ -720,7 +728,7 @@ export class CatalogService {
         existing.previewImageKey !== newlyStoredPreviewKey
       ) {
         await this.storage
-          .delete(existing.previewImageKey)
+          .delete(existing.previewImageKey, { visibility: "public" })
           .catch(() => undefined);
       }
 
@@ -730,22 +738,66 @@ export class CatalogService {
         existing.originalImageKey !== newlyStoredOriginalKey
       ) {
         await this.storage
-          .delete(existing.originalImageKey)
+          .delete(existing.originalImageKey, { visibility: "private" })
           .catch(() => undefined);
       }
 
       return mapCard(updated, { includeSellerInstances: true });
     } catch (error) {
       if (newlyStoredPreviewKey) {
-        await this.storage.delete(newlyStoredPreviewKey).catch(() => undefined);
+        await this.storage
+          .delete(newlyStoredPreviewKey, { visibility: "public" })
+          .catch(() => undefined);
       }
       if (newlyStoredOriginalKey) {
         await this.storage
-          .delete(newlyStoredOriginalKey)
+          .delete(newlyStoredOriginalKey, { visibility: "private" })
           .catch(() => undefined);
       }
       throw error;
     }
+  }
+
+  async getSellerCardOriginalImageAccess(
+    id: string,
+  ): Promise<
+    | { mode: "presigned"; url: string; expiresAt: Date }
+    | { mode: "direct"; body: Buffer; contentType: string }
+    | null
+  > {
+    const validId = entityIdSchema.parse(id);
+    const existing = await this.prisma.profileCard.findUnique({
+      where: { id: validId },
+      select: { originalImageKey: true },
+    });
+    if (!existing || !existing.originalImageKey) {
+      return null;
+    }
+
+    const presigned = await this.storage.createPresignedDownloadUrl({
+      key: existing.originalImageKey,
+      visibility: "private",
+      expiresInSeconds: 60,
+    });
+    if (presigned) {
+      return {
+        mode: "presigned",
+        url: presigned.url,
+        expiresAt: presigned.expiresAt,
+      };
+    }
+
+    const stored = await this.storage.get(existing.originalImageKey, {
+      visibility: "private",
+    });
+    if (!stored) {
+      return null;
+    }
+    return {
+      mode: "direct",
+      body: stored.body,
+      contentType: stored.contentType,
+    };
   }
 
   async getSellerCardOriginalImage(
@@ -759,7 +811,9 @@ export class CatalogService {
     if (!existing || !existing.originalImageKey) {
       return null;
     }
-    const stored = await this.storage.get(existing.originalImageKey);
+    const stored = await this.storage.get(existing.originalImageKey, {
+      visibility: "private",
+    });
     if (!stored) {
       return null;
     }
@@ -854,19 +908,30 @@ export class CatalogService {
       },
     );
 
-    await this.storage.delete(existing.previewImageKey).catch(() => undefined);
+    await this.storage
+      .delete(existing.previewImageKey, { visibility: "public" })
+      .catch(() => undefined);
     if (existing.originalImageKey) {
       await this.storage
-        .delete(existing.originalImageKey)
+        .delete(existing.originalImageKey, { visibility: "private" })
         .catch(() => undefined);
     }
 
     return { deletedId: validId, removedHolderAccountIds };
   }
 
-  async listPublicProfileCards(
+  async listPublicProfileCardsPage(
     query: CatalogQueryInput = {},
-  ): Promise<ProfileCardRecord[]> {
+  ): Promise<{
+    cards: ProfileCardRecord[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasMore: boolean;
+    };
+  }> {
     const parsed = catalogQuerySchema.parse(query);
     const matchedServersInQuery = parsed.q
       ? matchGameServersInQuery(parsed.q)
@@ -876,21 +941,33 @@ export class CatalogService {
       ? toPrismaGameServer(parsed.server)
       : undefined;
 
-    const rows = await this.prisma.profileCard.findMany({
-      where: {
-        archivedAt: null,
-        ...(prismaServer && parsed.stock === "in_stock"
+    const where: Prisma.ProfileCardWhereInput = {
+      archivedAt: null,
+      ...(parsed.stock === "in_stock"
+        ? {
+            cardInstances: {
+              some: {
+                ...(prismaServer ? { gameServer: prismaServer } : {}),
+                remainingGifts: { gt: 0 },
+                archivedAt: null,
+                holderAccount: { archivedAt: null },
+              },
+            },
+          }
+        : parsed.stock === "out_of_stock"
           ? {
-              cardInstances: {
-                some: {
-                  gameServer: prismaServer,
-                  remainingGifts: { gt: 0 },
-                  archivedAt: null,
-                  holderAccount: { archivedAt: null },
+              NOT: {
+                cardInstances: {
+                  some: {
+                    ...(prismaServer ? { gameServer: prismaServer } : {}),
+                    remainingGifts: { gt: 0 },
+                    archivedAt: null,
+                    holderAccount: { archivedAt: null },
+                  },
                 },
               },
             }
-          : prismaServer && parsed.stock === "all"
+          : prismaServer
             ? {
                 cardInstances: {
                   some: {
@@ -901,83 +978,96 @@ export class CatalogService {
                 },
               }
             : {}),
-        ...(parsed.tagSlug
-          ? {
-              tags: {
-                some: {
-                  tag: {
-                    slug: parsed.tagSlug,
-                  },
+      ...(parsed.tagSlug
+        ? {
+            tags: {
+              some: {
+                tag: {
+                  slug: parsed.tagSlug,
                 },
               },
-            }
-          : {}),
-        ...(parsed.q
-          ? {
-              OR: [
-                { title: { contains: parsed.q, mode: "insensitive" } },
-                { description: { contains: parsed.q, mode: "insensitive" } },
-                {
-                  tags: {
-                    some: {
-                      tag: {
-                        name: { contains: parsed.q, mode: "insensitive" },
-                      },
+            },
+          }
+        : {}),
+      ...(parsed.q
+        ? {
+            OR: [
+              { title: { contains: parsed.q, mode: "insensitive" } },
+              { description: { contains: parsed.q, mode: "insensitive" } },
+              {
+                tags: {
+                  some: {
+                    tag: {
+                      name: { contains: parsed.q, mode: "insensitive" },
                     },
                   },
                 },
-                ...(matchedServersInQuery.length > 0
-                  ? [
-                      {
-                        cardInstances: {
-                          some: {
-                            gameServer: {
-                              in: matchedServersInQuery.map(toPrismaGameServer),
-                            },
-                            remainingGifts: { gt: 0 },
-                            archivedAt: null,
-                            holderAccount: { archivedAt: null },
+              },
+              ...(matchedServersInQuery.length > 0
+                ? [
+                    {
+                      cardInstances: {
+                        some: {
+                          gameServer: {
+                            in: matchedServersInQuery.map(toPrismaGameServer),
                           },
+                          remainingGifts: { gt: 0 },
+                          archivedAt: null,
+                          holderAccount: { archivedAt: null },
                         },
                       },
-                    ]
-                  : []),
-              ],
-            }
-          : {}),
-      },
-      include: buildPublicCardInclude(),
-      orderBy:
-        parsed.sort === "oldest"
-          ? { createdAt: "asc" }
-          : parsed.sort === "price_asc"
-            ? [{ priceUsdCents: "asc" }, { createdAt: "desc" }]
-            : parsed.sort === "price_desc"
-              ? [{ priceUsdCents: "desc" }, { createdAt: "desc" }]
-              : { createdAt: "desc" },
-    });
+                    },
+                  ]
+                : []),
+            ],
+          }
+        : {}),
+    };
 
-    const mapped = rows.map((row) =>
+    const orderBy: Prisma.ProfileCardOrderByWithRelationInput[] =
+      parsed.sort === "oldest"
+        ? [{ createdAt: "asc" }]
+        : parsed.sort === "price_asc"
+          ? [{ priceUsdCents: "asc" }, { createdAt: "desc" }]
+          : parsed.sort === "price_desc"
+            ? [{ priceUsdCents: "desc" }, { createdAt: "desc" }]
+            : [{ createdAt: "desc" }];
+
+    const skip = (parsed.page - 1) * parsed.limit;
+
+    const [total, rows] = await Promise.all([
+      this.prisma.profileCard.count({ where }),
+      this.prisma.profileCard.findMany({
+        where,
+        include: buildPublicCardInclude(),
+        orderBy,
+        skip,
+        take: parsed.limit,
+      }),
+    ]);
+
+    const cards = rows.map((row) =>
       mapCard(row, { includeSellerInstances: false }),
     );
+    const totalPages = Math.max(1, Math.ceil(total / parsed.limit));
 
-    if (parsed.stock === "in_stock") {
-      return mapped.filter((card) =>
-        parsed.server
-          ? card.serverStock[parsed.server] > 0
-          : getTotalServerStock(card.serverStock) > 0,
-      );
-    }
+    return {
+      cards,
+      pagination: {
+        page: parsed.page,
+        limit: parsed.limit,
+        total,
+        totalPages,
+        hasMore: parsed.page < totalPages,
+      },
+    };
+  }
 
-    if (parsed.stock === "out_of_stock") {
-      return mapped.filter((card) =>
-        parsed.server
-          ? card.serverStock[parsed.server] === 0
-          : getTotalServerStock(card.serverStock) === 0,
-      );
-    }
-
-    return mapped;
+  async listPublicProfileCards(
+    query: CatalogQueryInput = {},
+  ): Promise<ProfileCardRecord[]> {
+    const result = await this.listPublicProfileCardsPage(query);
+    return result.cards;
   }
 
   async getPublicProfileCardBySlug(

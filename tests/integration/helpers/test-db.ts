@@ -19,6 +19,9 @@ export function createTestDb(): DatabaseConnection {
 }
 
 export async function resetIdentityTables(db: DatabaseConnection): Promise<void> {
+  await db.prisma.auditLog.deleteMany();
+  await db.prisma.rateLimit.deleteMany();
+  await db.prisma.twoFactor.deleteMany();
   await db.prisma.session.deleteMany();
   await db.prisma.account.deleteMany();
   await db.prisma.verification.deleteMany();

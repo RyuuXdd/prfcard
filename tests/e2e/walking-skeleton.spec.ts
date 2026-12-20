@@ -1,4 +1,8 @@
 import { expect, test } from "@playwright/test";
+import {
+  generateTotpCodeFromSecret,
+  getE2ESellerCredentials,
+} from "./helpers/e2e-auth";
 
 test.describe("Walking skeleton: showcase shell & Seller auth", () => {
   test("defaults to English, shows RyuuXdd attribution, hides Seller Backoffice link, toggles EN/VI, and exposes Discord contact + Gallery links", async ({
@@ -145,14 +149,10 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
   test("allows direct /seller URL access, rejects public sign-up, and supports Seller sign-in & sign-out", async ({
     page,
   }) => {
-    const email = process.env["SELLER_BOOTSTRAP_EMAIL"];
-    const password = process.env["SELLER_BOOTSTRAP_PASSWORD"];
+    const { email, password } = getE2ESellerCredentials();
 
-    expect(email, "SELLER_BOOTSTRAP_EMAIL must be set for E2E").toBeTruthy();
-    expect(
-      password,
-      "SELLER_BOOTSTRAP_PASSWORD must be set for E2E",
-    ).toBeTruthy();
+    expect(email, "E2E Seller email must be set").toBeTruthy();
+    expect(password, "E2E Seller password must be set").toBeTruthy();
 
     const signUpRes = await page.request.post("/api/auth/sign-up/email", {
       data: {
@@ -182,5 +182,83 @@ test.describe("Walking skeleton: showcase shell & Seller auth", () => {
 
     await page.getByRole("button", { name: /Sign Out/i }).click();
     await expect(page).toHaveURL(/\/seller\/login$/);
+  });
+
+  test("supports controlled TOTP 2FA enrollment, Revoke All Sessions, 2FA login verification, and clean disable on the isolated E2E account", async ({
+    page,
+  }) => {
+    const { email, password } = getE2ESellerCredentials();
+
+    await page.goto("/seller/login");
+    await page.getByLabel(/Owner Email/i).fill(email);
+    await page.getByLabel(/Password/i).fill(password);
+    await page.getByRole("button", { name: /Sign In/i }).click();
+    await expect(page).toHaveURL(/\/seller$/);
+    await expect(page.getByTestId("seller-2fa-status")).toHaveText(
+      /Not Enabled/i,
+    );
+
+    let enrolled = false;
+    try {
+      // 1. Start TOTP 2FA setup
+      await page.getByTestId("enable-2fa-start-btn").click();
+      await page.locator("#enable-2fa-password").fill(password);
+      await page.getByRole("button", { name: /Continue/i }).click();
+
+      // 2. Read Base32 secret and complete enrollment with live TOTP code
+      const secretInput = page.locator("#totp-secret-value");
+      await expect(secretInput).toBeVisible();
+      const base32Secret = await secretInput.inputValue();
+      expect(base32Secret.replace(/\s+/g, "").length).toBeGreaterThanOrEqual(16);
+
+      await page
+        .locator("#enable-2fa-totp-code")
+        .fill(generateTotpCodeFromSecret(base32Secret));
+      await page
+        .getByRole("button", { name: /Verify & Activate 2FA/i })
+        .click();
+
+      await expect(page.getByTestId("backup-codes-panel")).toBeVisible();
+      enrolled = true;
+      await page
+        .getByRole("button", { name: /I Have Saved My Codes/i })
+        .click();
+      await expect(page.getByTestId("seller-2fa-status")).toHaveText(
+        /Enabled/i,
+      );
+
+      // 3. Revoke all sessions -> forced back to /seller/login
+      await page.getByTestId("revoke-all-sessions-btn").click();
+      await expect(page).toHaveURL(/\/seller\/login$/);
+
+      // 4. Password-only login stops at inline 2FA step
+      await page.getByLabel(/Owner Email/i).fill(email);
+      await page.getByLabel(/Password/i).fill(password);
+      await page.getByRole("button", { name: /Sign In/i }).click();
+      await expect(page.getByTestId("seller-2fa-form")).toBeVisible();
+
+      // 5. Verify live TOTP code completes sign-in
+      await page
+        .locator("#seller-2fa-code")
+        .fill(generateTotpCodeFromSecret(base32Secret));
+      await page.getByRole("button", { name: /Verify & Continue/i }).click();
+      await expect(page).toHaveURL(/\/seller$/);
+      await expect(page.getByTestId("seller-role")).toHaveText("SELLER");
+      await expect(page.getByTestId("seller-2fa-status")).toHaveText(
+        /Enabled/i,
+      );
+    } finally {
+      if (enrolled && /\/seller$/.test(page.url())) {
+        const disableBtn = page.getByTestId("disable-2fa-start-btn");
+        if (await disableBtn.isVisible()) {
+          await disableBtn.click();
+          await page.locator("#disable-2fa-password").fill(password);
+          await page.getByRole("button", { name: /^Disable 2FA$/i }).click();
+          await expect(page.getByTestId("seller-2fa-status")).toHaveText(
+            /Not Enabled/i,
+          );
+        }
+      }
+    }
   });
 });
