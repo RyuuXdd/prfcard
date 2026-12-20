@@ -163,16 +163,26 @@ describe("Environment validation", () => {
     expect(
       parseStorageEnv({
         STORAGE_PROVIDER: "local",
+        STORAGE_S3_ENDPOINT: "https://example.storage.aws.neon.tech",
+      }),
+    ).toEqual({ provider: "local" });
+
+    // Reserved AWS_* variables injected by Netlify/Lambda are ignored (no implicit fallback)
+    expect(
+      parseStorageEnv({
         AWS_ENDPOINT_URL_S3: "https://example.storage.aws.neon.tech",
+        AWS_REGION: "us-east-1",
+        AWS_ACCESS_KEY_ID: "lambda-iam-key",
+        AWS_SECRET_ACCESS_KEY: "lambda-iam-secret",
       }),
     ).toEqual({ provider: "local" });
 
     const validS3Env = {
       STORAGE_PROVIDER: "s3",
-      AWS_ENDPOINT_URL_S3: "https://example.storage.aws.neon.tech/",
-      AWS_REGION: "ap-southeast-1",
-      AWS_ACCESS_KEY_ID: "test-access-key",
-      AWS_SECRET_ACCESS_KEY: "test-secret-key",
+      STORAGE_S3_ENDPOINT: "https://example.storage.aws.neon.tech/",
+      STORAGE_S3_REGION: "ap-southeast-1",
+      STORAGE_S3_ACCESS_KEY_ID: "test-access-key",
+      STORAGE_S3_SECRET_ACCESS_KEY: "test-secret-key",
       STORAGE_PUBLIC_BUCKET: "prfcard-public-staging",
       STORAGE_PRIVATE_BUCKET: "prfcard-private-staging",
     };
@@ -193,6 +203,11 @@ describe("Environment validation", () => {
     expect(parseExplicitS3StorageEnv({})).toBeNull();
     expect(
       parseExplicitS3StorageEnv({
+        AWS_ENDPOINT_URL_S3: "https://example.storage.aws.neon.tech",
+      }),
+    ).toBeNull();
+    expect(
+      parseExplicitS3StorageEnv({
         ...validS3Env,
         STORAGE_PROVIDER: "local",
       }),
@@ -205,15 +220,16 @@ describe("Environment validation", () => {
     expect(() =>
       parseStorageEnv({
         ...validS3Env,
-        AWS_ENDPOINT_URL_S3: "http://example.storage.aws.neon.tech",
+        STORAGE_S3_ENDPOINT: "http://example.storage.aws.neon.tech",
       }),
     ).toThrow(/https:\/\//i);
 
-    // Reject missing credentials
+    // Reject missing credentials (even if AWS_* exists)
     expect(() =>
       parseStorageEnv({
         ...validS3Env,
-        AWS_SECRET_ACCESS_KEY: "",
+        STORAGE_S3_SECRET_ACCESS_KEY: "",
+        AWS_SECRET_ACCESS_KEY: "should-not-fallback",
       }),
     ).toThrow();
 

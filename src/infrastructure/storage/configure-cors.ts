@@ -5,7 +5,7 @@ async function main() {
   const adapter = createNeonS3StorageFromEnv(process.env);
   if (!adapter) {
     throw new Error(
-      "AWS_ENDPOINT_URL_S3 and Neon Object Storage credentials must be set in .env before configuring CORS.",
+      "STORAGE_S3_ENDPOINT and STORAGE_S3_* Neon Object Storage credentials must be set in .env before configuring CORS.",
     );
   }
 

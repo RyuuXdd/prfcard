@@ -19,7 +19,7 @@ function extractOrigin(rawUrl: string | undefined): string | null {
 const storageOrigins = [
   ...new Set(
     [
-      extractOrigin(process.env["AWS_ENDPOINT_URL_S3"]),
+      extractOrigin(process.env["STORAGE_S3_ENDPOINT"]),
       extractOrigin(process.env["STORAGE_PUBLIC_BASE_URL"]),
     ].filter((origin): origin is string => origin !== null),
   ),

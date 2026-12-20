@@ -33,4 +33,4 @@ Following the showcase scope reduction in ADR-0009, **prfcard** serves no buyer 
 
 - `BETTER_AUTH_URL` must use `https://` and `DATABASE_URL` must enforce TLS (`sslmode=require` or equivalent) for non-loopback production environments.
 - `SELLER_BOOTSTRAP_*`, `DIRECT_DATABASE_URL`, and storage credentials are strictly server-side; `SELLER_BOOTSTRAP_*` and `DIRECT_DATABASE_URL` are never deployed to serverless runtime environments.
-- Local development and CI keep `STORAGE_PROVIDER="local"` (`.storage/`), while Staging/cloud environments set `STORAGE_PROVIDER="s3"` with distinct `STORAGE_PUBLIC_BUCKET` and `STORAGE_PRIVATE_BUCKET` values.
+- Local development and CI keep `STORAGE_PROVIDER="local"` (`.storage/`), while Staging/cloud environments set `STORAGE_PROVIDER="s3"` with distinct `STORAGE_PUBLIC_BUCKET` and `STORAGE_PRIVATE_BUCKET` values and non-reserved `STORAGE_S3_*` credentials (avoiding Netlify/AWS Lambda reserved `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` variables).

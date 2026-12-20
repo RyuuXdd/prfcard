@@ -88,13 +88,16 @@ const httpsUrlSchema = (label: string) =>
 
 const s3StorageConfigSchema = z
   .object({
-    AWS_ENDPOINT_URL_S3: httpsUrlSchema("AWS_ENDPOINT_URL_S3"),
-    AWS_REGION: z.string().trim().min(1, "AWS_REGION is required"),
-    AWS_ACCESS_KEY_ID: z.string().trim().min(1, "AWS_ACCESS_KEY_ID is required"),
-    AWS_SECRET_ACCESS_KEY: z
+    STORAGE_S3_ENDPOINT: httpsUrlSchema("STORAGE_S3_ENDPOINT"),
+    STORAGE_S3_REGION: z.string().trim().min(1, "STORAGE_S3_REGION is required"),
+    STORAGE_S3_ACCESS_KEY_ID: z
       .string()
       .trim()
-      .min(1, "AWS_SECRET_ACCESS_KEY is required"),
+      .min(1, "STORAGE_S3_ACCESS_KEY_ID is required"),
+    STORAGE_S3_SECRET_ACCESS_KEY: z
+      .string()
+      .trim()
+      .min(1, "STORAGE_S3_SECRET_ACCESS_KEY is required"),
     STORAGE_PUBLIC_BUCKET: z
       .string()
       .trim()
@@ -157,19 +160,19 @@ const serverEnvSchema = z
       .optional()
       .transform((value) => emptyToUndefined(value)?.toLowerCase())
       .pipe(z.enum(["local", "s3"]).optional()),
-    AWS_ENDPOINT_URL_S3: z
+    STORAGE_S3_ENDPOINT: z
       .string()
       .optional()
       .transform(emptyToUndefined),
-    AWS_REGION: z
+    STORAGE_S3_REGION: z
       .string()
       .optional()
       .transform(emptyToUndefined),
-    AWS_ACCESS_KEY_ID: z
+    STORAGE_S3_ACCESS_KEY_ID: z
       .string()
       .optional()
       .transform(emptyToUndefined),
-    AWS_SECRET_ACCESS_KEY: z
+    STORAGE_S3_SECRET_ACCESS_KEY: z
       .string()
       .optional()
       .transform(emptyToUndefined),
@@ -241,10 +244,10 @@ function toS3StorageConfig(
 ): S3StorageConfig {
   const parsed = s3StorageConfigSchema.parse(source);
   return {
-    endpoint: parsed.AWS_ENDPOINT_URL_S3.replace(/\/+$/, ""),
-    region: parsed.AWS_REGION,
-    accessKeyId: parsed.AWS_ACCESS_KEY_ID,
-    secretAccessKey: parsed.AWS_SECRET_ACCESS_KEY,
+    endpoint: parsed.STORAGE_S3_ENDPOINT.replace(/\/+$/, ""),
+    region: parsed.STORAGE_S3_REGION,
+    accessKeyId: parsed.STORAGE_S3_ACCESS_KEY_ID,
+    secretAccessKey: parsed.STORAGE_S3_SECRET_ACCESS_KEY,
     publicBucket: parsed.STORAGE_PUBLIC_BUCKET,
     privateBucket: parsed.STORAGE_PRIVATE_BUCKET,
     ...(parsed.STORAGE_PUBLIC_BASE_URL
@@ -270,7 +273,7 @@ export function parseStorageEnv(
     );
   }
 
-  const hasEndpoint = Boolean(emptyToUndefined(source["AWS_ENDPOINT_URL_S3"]));
+  const hasEndpoint = Boolean(emptyToUndefined(source["STORAGE_S3_ENDPOINT"]));
   if (explicitProvider === "s3" || hasEndpoint) {
     return {
       provider: "s3",
@@ -284,7 +287,7 @@ export function parseStorageEnv(
 export function parseExplicitS3StorageEnv(
   source: Record<string, string | undefined> = process.env,
 ): S3StorageConfig | null {
-  if (!emptyToUndefined(source["AWS_ENDPOINT_URL_S3"])) {
+  if (!emptyToUndefined(source["STORAGE_S3_ENDPOINT"])) {
     return null;
   }
   return toS3StorageConfig(source);
