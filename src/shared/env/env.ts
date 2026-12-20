@@ -1,8 +1,41 @@
-import { z } from "zod";
+import { z, type ZodError } from "zod";
 import {
   OWNER_DISCORD_CONTACT_URL,
   OWNER_DISCORD_GALLERY_URL,
 } from "@/shared/domain/owner-contact";
+
+export class EnvConfigurationError extends Error {
+  public readonly code = "ENV_CONFIGURATION_ERROR" as const;
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "EnvConfigurationError";
+  }
+}
+
+function formatEnvIssues(error: ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+      return `${path}${issue.message}`;
+    })
+    .join("; ");
+}
+
+function parseEnvSchema<T>(
+  schema: z.ZodType<T>,
+  source: unknown,
+  label: string,
+): T {
+  const result = schema.safeParse(source);
+  if (!result.success) {
+    throw new EnvConfigurationError(
+      `Invalid ${label}: ${formatEnvIssues(result.error)}`,
+      { cause: result.error },
+    );
+  }
+  return result.data;
+}
 
 export const DEFAULT_DISCORD_CONTACT_URL = OWNER_DISCORD_CONTACT_URL;
 export const DEFAULT_DISCORD_GALLERY_URL = OWNER_DISCORD_GALLERY_URL;
@@ -236,13 +269,17 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 export function parseServerEnv(
   source: Record<string, string | undefined> = process.env,
 ): ServerEnv {
-  return serverEnvSchema.parse(source);
+  return parseEnvSchema(serverEnvSchema, source, "server environment");
 }
 
 function toS3StorageConfig(
   source: Record<string, string | undefined>,
 ): S3StorageConfig {
-  const parsed = s3StorageConfigSchema.parse(source);
+  const parsed = parseEnvSchema(
+    s3StorageConfigSchema,
+    source,
+    "S3 storage environment",
+  );
   return {
     endpoint: parsed.STORAGE_S3_ENDPOINT.replace(/\/+$/, ""),
     region: parsed.STORAGE_S3_REGION,
@@ -268,7 +305,7 @@ export function parseStorageEnv(
   }
 
   if (explicitProvider !== undefined && explicitProvider !== "s3") {
-    throw new Error(
+    throw new EnvConfigurationError(
       `Invalid STORAGE_PROVIDER "${explicitProvider}". Expected "local" or "s3".`,
     );
   }
@@ -342,7 +379,11 @@ export interface SellerBootstrapCredentials {
 export function parseSellerBootstrapEnv(
   source: Record<string, string | undefined> = process.env,
 ): SellerBootstrapCredentials {
-  const parsed = sellerBootstrapEnvSchema.parse(source);
+  const parsed = parseEnvSchema(
+    sellerBootstrapEnvSchema,
+    source,
+    "seller bootstrap environment",
+  );
   return {
     email: parsed.SELLER_BOOTSTRAP_EMAIL.toLowerCase(),
     password: parsed.SELLER_BOOTSTRAP_PASSWORD,

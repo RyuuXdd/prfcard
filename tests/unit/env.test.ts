@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import {
   DEFAULT_DISCORD_CONTACT_URL,
   DEFAULT_DISCORD_GALLERY_URL,
+  EnvConfigurationError,
   getPublicDiscordContactUrl,
   getPublicDiscordGalleryUrl,
   isSellerTwoFactorRequired,
@@ -240,5 +242,37 @@ describe("Environment validation", () => {
         STORAGE_PRIVATE_BUCKET: "example-public-bucket",
       }),
     ).toThrow(/different from STORAGE_PUBLIC_BUCKET/i);
+  });
+
+  it("throws EnvConfigurationError (not ZodError) for all invalid env parsers", () => {
+    const cases: Array<() => unknown> = [
+      () => parseServerEnv({ BETTER_AUTH_SECRET: "short" }),
+      () => parseStorageEnv({ STORAGE_PROVIDER: "invalid-provider" }),
+      () =>
+        parseStorageEnv({
+          STORAGE_PROVIDER: "s3",
+          STORAGE_S3_ENDPOINT: "http://example.storage.aws.neon.tech",
+        }),
+      () =>
+        parseExplicitS3StorageEnv({
+          STORAGE_S3_ENDPOINT: "https://example.storage.aws.neon.tech",
+        }),
+      () =>
+        parseSellerBootstrapEnv({
+          SELLER_BOOTSTRAP_EMAIL: "not-an-email",
+          SELLER_BOOTSTRAP_PASSWORD: "short",
+        }),
+    ];
+
+    for (const run of cases) {
+      let caught: unknown;
+      try {
+        run();
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(EnvConfigurationError);
+      expect(caught).not.toBeInstanceOf(ZodError);
+    }
   });
 });

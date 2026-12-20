@@ -4,6 +4,7 @@ import { CatalogError } from "@/modules/catalog/catalog.service";
 import { WatermarkError } from "@/modules/catalog/watermark.service";
 import { SellerAuthorizationError } from "@/modules/identity/seller-auth.service";
 import { InventoryError } from "@/modules/inventory/inventory.service";
+import { EnvConfigurationError } from "@/shared/env/env";
 import { CsrfOriginError } from "./csrf";
 
 export function toHttpErrorResponse(error: unknown): NextResponse {
@@ -63,6 +64,17 @@ export function toHttpErrorResponse(error: unknown): NextResponse {
     return NextResponse.json(
       { code: error.code, error: error.message },
       { status },
+    );
+  }
+
+  if (error instanceof EnvConfigurationError) {
+    console.error(
+      "[prfcard] Server environment configuration error:",
+      error.message,
+    );
+    return NextResponse.json(
+      { code: "INTERNAL_ERROR", error: "Unexpected error occurred." },
+      { status: 500 },
     );
   }
 
