@@ -136,16 +136,16 @@ describe("Staging uploads, ownership checks, Neon URL formatting & 24h cleanup",
 
   it("builds Neon path-style public URLs and refuses distinct-bucket violations", () => {
     const adapter = new NeonS3StorageAdapter({
-      endpoint: "https://br-demo.storage.c-5.ap-southeast-1.aws.neon.tech/",
-      region: "ap-southeast-1",
+      endpoint: "https://br-demo.storage.c-5.us-east-1.aws.neon.tech/",
+      region: "us-east-1",
       accessKeyId: "test-key",
       secretAccessKey: "test-secret",
-      publicBucket: "prfcard-public-staging",
-      privateBucket: "prfcard-private-staging",
+      publicBucket: "example-public-bucket",
+      privateBucket: "example-private-bucket",
     });
 
     expect(adapter.buildPublicUrl("cards/test-card.webp")).toBe(
-      "https://br-demo.storage.c-5.ap-southeast-1.aws.neon.tech/prfcard-public-staging/cards/test-card.webp",
+      "https://br-demo.storage.c-5.us-east-1.aws.neon.tech/example-public-bucket/cards/test-card.webp",
     );
     expect(() => adapter.buildPublicUrl("originals/secret.webp")).toThrow(
       /only allows cards\//,
@@ -154,8 +154,8 @@ describe("Staging uploads, ownership checks, Neon URL formatting & 24h cleanup",
     expect(
       () =>
         new NeonS3StorageAdapter({
-          endpoint: "https://br-demo.storage.c-5.ap-southeast-1.aws.neon.tech",
-          region: "ap-southeast-1",
+          endpoint: "https://br-demo.storage.c-5.us-east-1.aws.neon.tech",
+          region: "us-east-1",
           accessKeyId: "test-key",
           secretAccessKey: "test-secret",
           publicBucket: "same-bucket",

@@ -180,11 +180,11 @@ describe("Environment validation", () => {
     const validS3Env = {
       STORAGE_PROVIDER: "s3",
       STORAGE_S3_ENDPOINT: "https://example.storage.aws.neon.tech/",
-      STORAGE_S3_REGION: "ap-southeast-1",
+      STORAGE_S3_REGION: "us-east-1",
       STORAGE_S3_ACCESS_KEY_ID: "test-access-key",
       STORAGE_S3_SECRET_ACCESS_KEY: "test-secret-key",
-      STORAGE_PUBLIC_BUCKET: "prfcard-public-staging",
-      STORAGE_PRIVATE_BUCKET: "prfcard-private-staging",
+      STORAGE_PUBLIC_BUCKET: "example-public-bucket",
+      STORAGE_PRIVATE_BUCKET: "example-private-bucket",
     };
 
     const parsed = parseStorageEnv(validS3Env);
@@ -192,11 +192,11 @@ describe("Environment validation", () => {
       provider: "s3",
       s3: {
         endpoint: "https://example.storage.aws.neon.tech",
-        region: "ap-southeast-1",
+        region: "us-east-1",
         accessKeyId: "test-access-key",
         secretAccessKey: "test-secret-key",
-        publicBucket: "prfcard-public-staging",
-        privateBucket: "prfcard-private-staging",
+        publicBucket: "example-public-bucket",
+        privateBucket: "example-private-bucket",
       },
     });
 
@@ -212,8 +212,8 @@ describe("Environment validation", () => {
         STORAGE_PROVIDER: "local",
       }),
     ).toMatchObject({
-      publicBucket: "prfcard-public-staging",
-      privateBucket: "prfcard-private-staging",
+      publicBucket: "example-public-bucket",
+      privateBucket: "example-private-bucket",
     });
 
     // Reject HTTP endpoint
@@ -237,7 +237,7 @@ describe("Environment validation", () => {
     expect(() =>
       parseStorageEnv({
         ...validS3Env,
-        STORAGE_PRIVATE_BUCKET: "prfcard-public-staging",
+        STORAGE_PRIVATE_BUCKET: "example-public-bucket",
       }),
     ).toThrow(/different from STORAGE_PUBLIC_BUCKET/i);
   });

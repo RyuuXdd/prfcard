@@ -1,0 +1,9 @@
+[build]
+  command = "pnpm run build"
+
+[build.environment]
+  # Omit only non-secret config keys that legitimately appear in CSP headers,
+  # Netlify's internal regional-blob-store runtime ("ap-southeast-1"), or docs.
+  # Real secrets (DATABASE_URL, BETTER_AUTH_SECRET, STORAGE_S3_ACCESS_KEY_ID,
+  # STORAGE_S3_SECRET_ACCESS_KEY) remain strictly scanned on every build.
+  SECRETS_SCAN_OMIT_KEYS = "STORAGE_S3_REGION,STORAGE_PUBLIC_BUCKET,STORAGE_PRIVATE_BUCKET,STORAGE_S3_ENDPOINT,STORAGE_PROVIDER,BETTER_AUTH_URL,TRUSTED_IP_HEADER"
